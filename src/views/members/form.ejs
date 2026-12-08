@@ -6,7 +6,7 @@
   <a class="button secondary" href="/members">Voltar</a>
 </section>
 
-<form class="panel form-grid" method="post" action="<%= action %>">
+<form class="panel form-grid" method="post" action="<%= action %>" enctype="multipart/form-data">
   <label>
     Nº Sócio
     <input name="member_number" required maxlength="80" value="<%= member ? member.member_number : '' %>" />
@@ -17,6 +17,28 @@
     <input name="name" required maxlength="120" value="<%= member ? member.name : '' %>" />
   </label>
 
+  <label>
+    Email
+    <input type="email" name="email" maxlength="190" autocomplete="off" placeholder="socio@exemplo.pt" value="<%= member ? (member.email || '') : '' %>" />
+  </label>
+
+  <label>
+    Data de nascimento
+    <input type="date" name="birth_date" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>" value="<%= member ? toIsoDate(member.birth_date) : '' %>" />
+  </label>
+
+  <% if (!member) { %>
+    <div class="wide">
+      <label class="toggle-field">
+        <input type="checkbox" name="send_welcome" value="1" <%= welcomeEnabled && emailConfigured ? "checked" : "" %> <%= emailConfigured ? "" : "disabled" %> />
+        Enviar email de boas-vindas
+      </label>
+      <% if (!emailConfigured) { %>
+        <p class="field-hint">O servidor de email ainda não está configurado<% if (currentUser && currentUser.role === 'admin') { %> (<a href="/settings/email">configurar</a>)<% } %>.</p>
+      <% } %>
+    </div>
+  <% } %>
+
   <% if (member) { %>
     <label class="toggle-field">
       <input type="checkbox" name="active" <%= member.active ? "checked" : "" %> />
@@ -24,9 +46,54 @@
     </label>
   <% } %>
 
+  <div class="wide">
+    <% if (images && images.length > 0) { %>
+      <p class="field-label">Imagens atuais</p>
+      <div class="member-gallery">
+        <% images.forEach((image) => { %>
+          <figure class="member-gallery-item">
+            <a href="/uploads/<%= image.file_name %>" target="_blank" rel="noopener">
+              <img src="/uploads/<%= image.file_name %>" alt="<%= image.original_name %>" loading="lazy" />
+            </a>
+            <label class="toggle-field">
+              <input type="checkbox" name="remove_images" value="<%= image.id %>" />
+              Remover
+            </label>
+          </figure>
+        <% }) %>
+      </div>
+    <% } %>
+
+    <label>
+      <%= images && images.length > 0 ? "Adicionar imagens" : "Imagens" %>
+      <input type="file" name="images" multiple accept="image/png, image/jpeg, image/webp" data-multi-image-preview="member-image-preview" />
+    </label>
+    <p class="field-hint">Até <%= maxImages %> imagens por envio (jpg, png ou webp, máx. 5 MB cada).</p>
+    <div class="member-gallery" id="member-image-preview"></div>
+  </div>
+
   <div class="form-actions wide">
     <button class="button primary" type="submit">Guardar</button>
     <a class="button ghost" href="/members">Cancelar</a>
   </div>
 </form>
 
+<% if (member) { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Email de boas-vindas</h2>
+    </div>
+    <p class="text-muted">
+      <% if (member.welcome_email_sent_at) { %>
+        Último envio: <%= formatDateTime(member.welcome_email_sent_at) %>
+      <% } else { %>
+        Ainda não foi enviado.
+      <% } %>
+    </p>
+    <form method="post" action="/members/<%= member.id %>/welcome-email" data-confirm="Enviar o email de boas-vindas a este sócio?">
+      <button class="button secondary" type="submit" <%= member.email && emailConfigured ? "" : "disabled" %>>
+        <%= member.welcome_email_sent_at ? "Reenviar email de boas-vindas" : "Enviar email de boas-vindas" %>
+      </button>
+    </form>
+  </section>
+<% } %>

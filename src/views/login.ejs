@@ -33,6 +33,23 @@
     <%= t("Teclado no ecrã") %>
   </label>
 
+  <div class="captcha-box" data-captcha data-captcha-token="<%= captchaToken %>">
+    <label class="captcha-check">
+      <input type="checkbox" data-captcha-checkbox />
+      <span class="captcha-indicator" aria-hidden="true"></span>
+      <span><%= t("Não sou um robô") %></span>
+    </label>
+    <span class="captcha-badge" aria-hidden="true">🛡️</span>
+    <input type="hidden" name="captcha_token" value="" data-captcha-input />
+  </div>
+
+  <div class="captcha-honeypot" aria-hidden="true">
+    <label>
+      Website
+      <input type="text" name="website" tabindex="-1" autocomplete="off" />
+    </label>
+  </div>
+
   <button class="button primary full" type="submit"><%= t("Entrar") %></button>
 </form>
 

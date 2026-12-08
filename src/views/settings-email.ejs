@@ -1,0 +1,157 @@
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Configuração</p>
+    <h1>Email</h1>
+  </div>
+  <a class="button secondary" href="/settings">Voltar</a>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Email de boas-vindas</h2>
+  </div>
+
+  <form class="form-stack" method="post" action="/settings/email/welcome">
+    <label class="toggle-field">
+      <input type="checkbox" name="welcome_enabled" value="1" <%= settings.welcome_enabled ? "checked" : "" %> />
+      Enviar automaticamente ao criar um novo sócio com email
+    </label>
+
+    <label>
+      Assunto
+      <input name="welcome_subject" maxlength="255" required value="<%= settings.welcome_subject %>" />
+    </label>
+
+    <label>
+      Mensagem
+      <textarea class="email-body-input" name="welcome_body" required><%= settings.welcome_body %></textarea>
+    </label>
+
+    <div>
+      <p class="field-label">Campos disponíveis</p>
+      <ul class="placeholder-list">
+        <% placeholders.forEach((item) => { %>
+          <li title="<%= item.description %>"><code>{{<%= item.key %>}}</code> <span class="text-muted"><%= item.description %></span></li>
+        <% }) %>
+      </ul>
+    </div>
+
+    <button class="button primary" type="submit">Guardar mensagem</button>
+  </form>
+
+  <hr />
+
+  <p class="field-label">Pré-visualização (sócio de exemplo)</p>
+  <div class="email-preview"><strong><%= preview.subject %></strong>
+
+<%= preview.body %></div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Anexos</h2>
+  </div>
+  <p class="text-muted">Estes ficheiros são enviados em todos os emails de boas-vindas.</p>
+
+  <% if (attachments.length > 0) { %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ficheiro</th><th>Tamanho</th><th></th></tr></thead>
+        <tbody>
+          <% attachments.forEach((attachment) => { %>
+            <tr>
+              <td><a href="/settings/email/attachments/<%= attachment.id %>"><%= attachment.original_name %></a></td>
+              <td><%= (attachment.file_size / 1024).toFixed(0) %> KB</td>
+              <td class="actions-cell">
+                <form method="post" action="/settings/email/attachments/<%= attachment.id %>/delete" data-confirm="Remover este anexo?">
+                  <button class="button danger" type="submit">Remover</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } else { %>
+    <p>Sem anexos.</p>
+  <% } %>
+
+  <form class="form-stack" method="post" action="/settings/email/attachments" enctype="multipart/form-data">
+    <label>
+      Adicionar anexos
+      <input type="file" name="attachments" multiple required accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.zip" />
+    </label>
+    <p class="field-hint">PDF, imagens, documentos Office/LibreOffice, txt ou zip. Máx. 10 MB por ficheiro.</p>
+    <button class="button secondary" type="submit">Carregar anexos</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Servidor de email (SMTP)</h2>
+    <span class="<%= configured ? 'pill success' : 'pill muted' %>"><%= configured ? "Configurado" : "Não configurado" %></span>
+  </div>
+
+  <form class="form-grid" method="post" action="/settings/email/smtp">
+    <label>
+      Servidor SMTP
+      <input name="smtp_host" maxlength="190" placeholder="Ex.: smtp.gmail.com" value="<%= settings.smtp_host %>" />
+    </label>
+
+    <label>
+      Porta
+      <input type="number" name="smtp_port" min="1" max="65535" value="<%= settings.smtp_port %>" />
+    </label>
+
+    <label>
+      Utilizador
+      <input name="smtp_user" maxlength="190" autocomplete="off" value="<%= settings.smtp_user %>" />
+    </label>
+
+    <label>
+      Palavra-passe
+      <input type="password" name="smtp_password" autocomplete="new-password" placeholder="<%= hasPassword ? 'Guardada (deixe vazio para manter)' : '' %>" />
+    </label>
+
+    <label class="toggle-field">
+      <input type="checkbox" name="smtp_secure" value="1" <%= settings.smtp_secure ? "checked" : "" %> />
+      Ligação segura SSL/TLS (porta 465)
+    </label>
+
+    <% if (hasPassword) { %>
+      <label class="toggle-field">
+        <input type="checkbox" name="clear_password" value="1" />
+        Apagar palavra-passe guardada
+      </label>
+    <% } %>
+
+    <label>
+      Nome do remetente
+      <input name="from_name" maxlength="120" placeholder="Ex.: Motoclube" value="<%= settings.from_name %>" />
+    </label>
+
+    <label>
+      Email do remetente
+      <input type="email" name="from_email" maxlength="190" placeholder="Ex.: geral@motoclube.pt" value="<%= settings.from_email %>" />
+    </label>
+
+    <label class="wide">
+      Responder para (opcional)
+      <input type="email" name="reply_to" maxlength="190" value="<%= settings.reply_to %>" />
+    </label>
+
+    <div class="form-actions wide">
+      <button class="button primary" type="submit">Guardar servidor</button>
+    </div>
+  </form>
+
+  <hr />
+
+  <form class="form-stack" method="post" action="/settings/email/test">
+    <label>
+      Enviar email de teste para
+      <input type="email" name="test_email" required placeholder="o-seu-email@exemplo.pt" />
+    </label>
+    <button class="button secondary" type="submit" <%= configured ? "" : "disabled" %>>Enviar teste</button>
+  </form>
+</section>

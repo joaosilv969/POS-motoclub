@@ -12,6 +12,7 @@ const pool = require("./db");
 const { createBrandConfigStore } = require("./config/brand-config");
 const asyncRoute = require("./lib/async-route");
 const flash = require("./lib/flash");
+const { issueLoginCaptcha, verifyLoginCaptcha } = require("./lib/login-captcha");
 const { currentYear, parseInteger, parseNumber } = require("./lib/parsing");
 const { requireAdmin, requireAuth } = require("./middleware/auth");
 const { createPaymentMethodService } = require("./services/payment-methods");
@@ -29,6 +30,8 @@ const {
   rowsToCsv,
 } = require("./services/report-utils");
 const { createProductImageUpload } = require("./uploads/product-images");
+const { createMemberFileUploads } = require("./uploads/member-files");
+const { PLACEHOLDERS: EMAIL_PLACEHOLDERS, createEmailService, isValidEmail } = require("./services/email");
 
 const app = express();
 const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads");
@@ -274,6 +277,8 @@ app.use((req, res, next) => {
   next();
 });
 
+// Email attachments live inside the uploads volume but are only visible to admins.
+app.use("/uploads/email-attachments", requireAdmin);
 app.use("/uploads", requireAuth, express.static(uploadDir));
 
 const { deleteUpload, removeProductImages, saveProductImage, uploadProductImage } = createProductImageUpload({
@@ -281,6 +286,54 @@ const { deleteUpload, removeProductImages, saveProductImage, uploadProductImage 
   pool,
   uploadDir,
 });
+
+const emailAttachmentsDir = path.join(uploadDir, "email-attachments");
+const {
+  MAX_MEMBER_IMAGES,
+  discardUploadedFiles,
+  removeEmailAttachment,
+  removeMemberImages,
+  saveEmailAttachments,
+  saveMemberImages,
+  uploadEmailAttachments,
+  uploadMemberImages,
+} = createMemberFileUploads({
+  attachmentsDir: emailAttachmentsDir,
+  flash,
+  pool,
+  uploadDir,
+});
+
+const emailService = createEmailService({
+  appName: () => brandConfig.appName(),
+  attachmentsDir: emailAttachmentsDir,
+  pool,
+});
+
+function welcomeEmailFlashSuffix(result) {
+  if (!result) {
+    return "";
+  }
+  if (result.sent) {
+    return " Email de boas-vindas enviado.";
+  }
+  if (result.reason === "not-configured") {
+    return " O email de boas-vindas não foi enviado: o servidor de email não está configurado.";
+  }
+  if (result.reason === "error") {
+    return ` Não foi possível enviar o email de boas-vindas (${result.message}).`;
+  }
+  return "";
+}
+
+async function trySendWelcome(member, options) {
+  try {
+    return await emailService.sendWelcome(member, options);
+  } catch (error) {
+    console.error("Erro ao enviar email de boas-vindas:", error);
+    return { sent: false, reason: "error", message: error.message };
+  }
+}
 
 async function getActiveCategories(scope = "bar") {
   const normalizedScope = scope === "merchandising" ? "merchandising" : "bar";
@@ -644,12 +697,18 @@ app.get("/login", (req, res) => {
     return res.redirect("/");
   }
 
-  return res.render("login", { title: "Entrar", layout: "auth-layout" });
+  const captchaToken = issueLoginCaptcha(req.session);
+  return res.render("login", { title: "Entrar", layout: "auth-layout", captchaToken });
 });
 
 app.post(
   "/login",
   asyncRoute(async (req, res) => {
+    if (!verifyLoginCaptcha(req.session, req.body)) {
+      flash(req, "error", "Confirme que não é um robô.");
+      return res.redirect("/login");
+    }
+
     const identifier = String(req.body.identifier || "").trim();
     const password = String(req.body.password || "");
     const pin = String(req.body.pin || "").trim();
@@ -861,6 +920,161 @@ app.post(
 
     flash(req, "success", "Valor da cota atualizado para o ano indicado.");
     return res.redirect("/settings");
+  }),
+);
+
+app.get(
+  "/settings/email",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const settings = await emailService.getSettings();
+    const attachments = await emailService.listAttachments();
+    res.render("settings-email", {
+      title: "Configuração de email",
+      settings,
+      hasPassword: Boolean(settings.smtp_password),
+      configured: emailService.isConfigured(settings),
+      attachments,
+      placeholders: EMAIL_PLACEHOLDERS,
+      preview: emailService.preview(settings),
+    });
+  }),
+);
+
+app.post(
+  "/settings/email/smtp",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const host = String(req.body.smtp_host || "").trim();
+    const port = parseInteger(req.body.smtp_port, 587);
+    const user = String(req.body.smtp_user || "").trim();
+    const password = String(req.body.smtp_password || "");
+    const fromName = String(req.body.from_name || "").trim();
+    const fromEmail = String(req.body.from_email || "").trim();
+    const replyTo = String(req.body.reply_to || "").trim();
+
+    if (!port || port < 1 || port > 65535) {
+      flash(req, "error", "Indique uma porta SMTP válida.");
+      return res.redirect("/settings/email");
+    }
+
+    if (fromEmail && !isValidEmail(fromEmail)) {
+      flash(req, "error", "O email do remetente não é válido.");
+      return res.redirect("/settings/email");
+    }
+
+    if (replyTo && !isValidEmail(replyTo)) {
+      flash(req, "error", "O email de resposta não é válido.");
+      return res.redirect("/settings/email");
+    }
+
+    const patch = {
+      smtp_host: host || null,
+      smtp_port: port,
+      smtp_secure: req.body.smtp_secure ? 1 : 0,
+      smtp_user: user || null,
+      from_name: fromName.slice(0, 120) || null,
+      from_email: fromEmail || null,
+      reply_to: replyTo || null,
+    };
+
+    // Keep the stored password unless a new one is typed or removal is requested.
+    if (req.body.clear_password) {
+      patch.smtp_password = null;
+    } else if (password) {
+      patch.smtp_password = password;
+    }
+
+    await emailService.saveSettings(patch);
+    flash(req, "success", "Servidor de email atualizado.");
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.post(
+  "/settings/email/welcome",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const subject = String(req.body.welcome_subject || "").trim();
+    const body = String(req.body.welcome_body || "").replace(/\r\n/g, "\n");
+
+    if (!subject || subject.length > 255) {
+      flash(req, "error", "Indique um assunto (máx. 255 caracteres).");
+      return res.redirect("/settings/email");
+    }
+
+    if (!body.trim()) {
+      flash(req, "error", "O texto do email não pode estar vazio.");
+      return res.redirect("/settings/email");
+    }
+
+    await emailService.saveSettings({
+      welcome_enabled: req.body.welcome_enabled ? 1 : 0,
+      welcome_subject: subject,
+      welcome_body: body,
+    });
+    flash(req, "success", "Email de boas-vindas atualizado.");
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.post(
+  "/settings/email/attachments",
+  requireAdmin,
+  uploadEmailAttachments,
+  asyncRoute(async (req, res) => {
+    if (!req.files || req.files.length === 0) {
+      flash(req, "error", "Selecione pelo menos um ficheiro.");
+      return res.redirect("/settings/email");
+    }
+
+    await saveEmailAttachments(req.files);
+    flash(req, "success", req.files.length === 1 ? "Anexo adicionado." : `${req.files.length} anexos adicionados.`);
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.get(
+  "/settings/email/attachments/:id",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const attachmentId = parseInteger(req.params.id);
+    const [[attachment]] = await pool.execute("SELECT * FROM email_attachments WHERE id = ?", [attachmentId]);
+    if (!attachment) {
+      return res.status(404).end();
+    }
+    return res.download(path.join(emailAttachmentsDir, path.basename(attachment.file_name)), attachment.original_name);
+  }),
+);
+
+app.post(
+  "/settings/email/attachments/:id/delete",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const removed = await removeEmailAttachment(parseInteger(req.params.id));
+    flash(req, removed ? "success" : "error", removed ? "Anexo removido." : "Anexo não encontrado.");
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.post(
+  "/settings/email/test",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const to = String(req.body.test_email || "").trim();
+    if (!isValidEmail(to)) {
+      flash(req, "error", "Indique um email válido para o teste.");
+      return res.redirect("/settings/email");
+    }
+
+    try {
+      await emailService.sendTest(to);
+      flash(req, "success", `Email de teste enviado para ${to}.`);
+    } catch (error) {
+      console.error("Erro ao enviar email de teste:", error);
+      flash(req, "error", `Falha no envio: ${error.message}`);
+    }
+    return res.redirect("/settings/email");
   }),
 );
 
@@ -2693,57 +2907,142 @@ app.post(
   }),
 );
 
+// Accepts "YYYY-MM-DD" (from <input type="date">). Returns { value } or { error }.
+function parseBirthDate(raw) {
+  const text = String(raw || "").trim();
+  if (!text) {
+    return { value: null };
+  }
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return { error: "Indique uma data de nascimento válida." };
+  }
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return { error: "Indique uma data de nascimento válida." };
+  }
+  if (year < 1900 || date.getTime() > Date.now()) {
+    return { error: "A data de nascimento não pode ser no futuro nem anterior a 1900." };
+  }
+  return { value: text };
+}
+
+function toIsoDate(value) {
+  if (!value) {
+    return "";
+  }
+  if (value instanceof Date) {
+    // The pool uses timezone "Z", so DATE columns arrive as UTC midnight.
+    return value.toISOString().slice(0, 10);
+  }
+  return String(value).slice(0, 10);
+}
+
+function normalizeIdList(value) {
+  if (value === undefined || value === null || value === "") {
+    return [];
+  }
+  return Array.isArray(value) ? value : [value];
+}
+
 app.get(
   "/members",
   requireAuth,
   asyncRoute(async (req, res) => {
-    const onlyActiveFilter = req.session.user.role === "admin" ? "" : "WHERE active = 1";
-    const [members] = await pool.execute(`SELECT * FROM members ${onlyActiveFilter} ORDER BY name ASC`);
-    res.render("members/index", { title: "Sócios", members });
+    const onlyActiveFilter = req.session.user.role === "admin" ? "" : "WHERE m.active = 1";
+    const [members] = await pool.execute(
+      `SELECT m.*,
+         (SELECT mi.file_name FROM member_images mi WHERE mi.member_id = m.id ORDER BY mi.id ASC LIMIT 1) AS photo_file,
+         (SELECT COUNT(*) FROM member_images mi WHERE mi.member_id = m.id) AS image_count
+       FROM members m ${onlyActiveFilter}
+       ORDER BY m.name ASC`,
+    );
+    res.render("members/index", { title: "Sócios", members, toIsoDate });
   }),
 );
 
 app.get(
   "/members/new",
   requireAuth,
-  (req, res) => {
+  asyncRoute(async (req, res) => {
+    const emailSettings = await emailService.getSettings();
     res.render("members/form", {
       title: "Novo sócio",
       member: null,
+      images: [],
       action: "/members",
+      toIsoDate,
+      maxImages: MAX_MEMBER_IMAGES,
+      welcomeEnabled: emailSettings.welcome_enabled,
+      emailConfigured: emailService.isConfigured(emailSettings),
     });
-  },
+  }),
 );
 
 app.post(
   "/members",
   requireAuth,
+  uploadMemberImages,
   asyncRoute(async (req, res) => {
     const memberNumber = String(req.body.member_number || "").trim();
     const name = String(req.body.name || "").trim();
+    const email = String(req.body.email || "").trim() || null;
+    const sendWelcome = Boolean(req.body.send_welcome);
+    const birthDate = parseBirthDate(req.body.birth_date);
 
     if (!memberNumber || !name) {
+      discardUploadedFiles(req);
       flash(req, "error", "Número de sócio e nome são obrigatórios.");
+      return res.redirect("/members/new");
+    }
+
+    if (birthDate.error) {
+      discardUploadedFiles(req);
+      flash(req, "error", birthDate.error);
+      return res.redirect("/members/new");
+    }
+
+    if (email && (email.length > 190 || !isValidEmail(email))) {
+      discardUploadedFiles(req);
+      flash(req, "error", "Indique um email válido.");
       return res.redirect("/members/new");
     }
 
     const [existing] = await pool.execute("SELECT id FROM members WHERE member_number = ?", [memberNumber]);
 
     if (existing.length > 0) {
+      discardUploadedFiles(req);
       flash(req, "error", "Já existe um sócio com este número.");
       return res.redirect("/members/new");
     }
 
+    let memberId;
     try {
-      await pool.execute("INSERT INTO members (member_number, name, active) VALUES (?, ?, 1)", [memberNumber, name]);
-      flash(req, "success", "Sócio criado com sucesso.");
+      const [result] = await pool.execute("INSERT INTO members (member_number, name, email, birth_date, active) VALUES (?, ?, ?, ?, 1)", [
+        memberNumber,
+        name,
+        email,
+        birthDate.value,
+      ]);
+      memberId = result.insertId;
     } catch (error) {
+      discardUploadedFiles(req);
       if (error && error.code === "ER_DUP_ENTRY") {
         flash(req, "error", "Já existe um sócio com este número.");
         return res.redirect("/members/new");
       }
       throw error;
     }
+
+    await saveMemberImages(memberId, req.files);
+
+    let welcomeResult = null;
+    if (email && sendWelcome) {
+      welcomeResult = await trySendWelcome({ id: memberId, member_number: memberNumber, name, email });
+    }
+
+    flash(req, welcomeResult && welcomeResult.reason === "error" ? "error" : "success", `Sócio criado com sucesso.${welcomeEmailFlashSuffix(welcomeResult)}`);
     return res.redirect("/members");
   }),
 );
@@ -2760,10 +3059,18 @@ app.get(
       return res.status(404).render("error", { title: "Sócio não encontrado", message: "O sócio indicado não existe." });
     }
 
+    const [images] = await pool.execute("SELECT * FROM member_images WHERE member_id = ? ORDER BY id ASC", [member.id]);
+    const emailSettings = await emailService.getSettings();
+
     res.render("members/form", {
       title: "Editar sócio",
       member,
+      images,
       action: `/members/${member.id}`,
+      toIsoDate,
+      maxImages: MAX_MEMBER_IMAGES,
+      welcomeEnabled: emailSettings.welcome_enabled,
+      emailConfigured: emailService.isConfigured(emailSettings),
     });
   }),
 );
@@ -2771,32 +3078,85 @@ app.get(
 app.post(
   "/members/:id",
   requireAdmin,
+  uploadMemberImages,
   asyncRoute(async (req, res) => {
     const memberId = parseInteger(req.params.id);
     const memberNumber = String(req.body.member_number || "").trim();
     const name = String(req.body.name || "").trim();
+    const email = String(req.body.email || "").trim() || null;
     const active = req.body.active ? 1 : 0;
+    const birthDate = parseBirthDate(req.body.birth_date);
 
     if (!memberNumber || !name) {
+      discardUploadedFiles(req);
       flash(req, "error", "Número de sócio e nome são obrigatórios.");
+      return res.redirect(`/members/${memberId}/edit`);
+    }
+
+    if (birthDate.error) {
+      discardUploadedFiles(req);
+      flash(req, "error", birthDate.error);
+      return res.redirect(`/members/${memberId}/edit`);
+    }
+
+    if (email && (email.length > 190 || !isValidEmail(email))) {
+      discardUploadedFiles(req);
+      flash(req, "error", "Indique um email válido.");
       return res.redirect(`/members/${memberId}/edit`);
     }
 
     const [existing] = await pool.execute("SELECT id FROM members WHERE member_number = ? AND id != ?", [memberNumber, memberId]);
 
     if (existing.length > 0) {
+      discardUploadedFiles(req);
       flash(req, "error", "Já existe outro sócio com este número.");
       return res.redirect(`/members/${memberId}/edit`);
     }
 
-    await pool.execute("UPDATE members SET member_number = ?, name = ?, active = ? WHERE id = ?", [
+    const [result] = await pool.execute("UPDATE members SET member_number = ?, name = ?, email = ?, birth_date = ?, active = ? WHERE id = ?", [
       memberNumber,
       name,
+      email,
+      birthDate.value,
       active,
       memberId,
     ]);
+
+    if (result.affectedRows === 0) {
+      discardUploadedFiles(req);
+      return res.status(404).render("error", { title: "Sócio não encontrado", message: "O sócio indicado não existe." });
+    }
+
+    await removeMemberImages(memberId, normalizeIdList(req.body.remove_images));
+    await saveMemberImages(memberId, req.files);
+
     flash(req, "success", "Sócio atualizado com sucesso.");
     return res.redirect("/members");
+  }),
+);
+
+app.post(
+  "/members/:id/welcome-email",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const memberId = parseInteger(req.params.id);
+    const [[member]] = await pool.execute("SELECT * FROM members WHERE id = ?", [memberId]);
+
+    if (!member) {
+      return res.status(404).render("error", { title: "Sócio não encontrado", message: "O sócio indicado não existe." });
+    }
+
+    const result = await trySendWelcome(member, { force: true });
+    if (result.sent) {
+      flash(req, "success", `Email de boas-vindas enviado para ${member.email}.`);
+    } else if (result.reason === "no-email") {
+      flash(req, "error", "Este sócio não tem um email válido.");
+    } else if (result.reason === "not-configured") {
+      flash(req, "error", "Configure o servidor de email em Configuração > Email.");
+    } else {
+      flash(req, "error", `Não foi possível enviar o email (${result.message}).`);
+    }
+    return res.redirect(`/members/${memberId}/edit`);
   }),
 );
 

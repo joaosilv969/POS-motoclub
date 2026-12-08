@@ -11,8 +11,11 @@
     <table>
       <thead>
         <tr>
+          <th></th>
           <th>Nº Sócio</th>
           <th>Nome</th>
+          <th>Email</th>
+          <th>Nascimento</th>
           <th>Estado</th>
           <th></th>
         </tr>
@@ -20,8 +23,17 @@
       <tbody>
         <% members.forEach((member) => { %>
           <tr>
+            <td>
+              <% if (member.photo_file) { %>
+                <img class="member-thumb" src="/uploads/<%= member.photo_file %>" alt="" loading="lazy" />
+              <% } else { %>
+                <span class="member-thumb placeholder"></span>
+              <% } %>
+            </td>
             <td><%= member.member_number %></td>
             <td><%= member.name %></td>
+            <td><%= member.email || "" %></td>
+            <td><%= member.birth_date ? toIsoDate(member.birth_date).split("-").reverse().join("/") : "" %></td>
             <td><span class="<%= member.active ? 'pill success' : 'pill muted' %>"><%= member.active ? "Ativo" : "Inativo" %></span></td>
             <td class="actions-cell">
               <% if (currentUser && currentUser.role === 'admin') { %>
@@ -36,7 +48,7 @@
           </tr>
         <% }) %>
         <% if (members.length === 0) { %>
-          <tr><td colspan="4">Sem sócios registados.</td></tr>
+          <tr><td colspan="7">Sem sócios registados.</td></tr>
         <% } %>
       </tbody>
     </table>

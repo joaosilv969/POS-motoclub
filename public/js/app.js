@@ -29,6 +29,27 @@ document.querySelectorAll("[data-image-input]").forEach((input) => {
   });
 });
 
+document.querySelectorAll("[data-multi-image-preview]").forEach((input) => {
+  const preview = document.getElementById(input.getAttribute("data-multi-image-preview"));
+  if (!preview) {
+    return;
+  }
+
+  input.addEventListener("change", () => {
+    preview.textContent = "";
+    Array.from(input.files || []).forEach((file) => {
+      const figure = document.createElement("figure");
+      figure.className = "member-gallery-item";
+      const image = document.createElement("img");
+      image.src = URL.createObjectURL(file);
+      image.alt = file.name;
+      image.onload = () => URL.revokeObjectURL(image.src);
+      figure.appendChild(image);
+      preview.appendChild(figure);
+    });
+  });
+});
+
 document.querySelectorAll("[data-print]").forEach((button) => {
   button.addEventListener("click", () => window.print());
 });
@@ -76,3 +97,30 @@ if (themeToggle) {
     syncLabel();
   });
 }
+
+document.querySelectorAll("[data-captcha]").forEach((box) => {
+  const checkbox = box.querySelector("[data-captcha-checkbox]");
+  const input = box.querySelector("[data-captcha-input]");
+  const token = box.getAttribute("data-captcha-token") || "";
+  if (!checkbox || !input) {
+    return;
+  }
+
+  checkbox.addEventListener("click", (event) => {
+    // Só aceita cliques reais do utilizador e não permite desmarcar.
+    if (!event.isTrusted || box.classList.contains("is-verifying") || box.classList.contains("is-verified")) {
+      event.preventDefault();
+      return;
+    }
+
+    event.preventDefault();
+    box.classList.add("is-verifying");
+
+    window.setTimeout(() => {
+      box.classList.remove("is-verifying");
+      box.classList.add("is-verified");
+      checkbox.checked = true;
+      input.value = token;
+    }, 700);
+  });
+});

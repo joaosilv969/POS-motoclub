@@ -24,6 +24,13 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-bar_password}
       UPLOAD_DIR: /app1/uploads
       ADMIN_CANCEL_PIN: ${ADMIN_CANCEL_PIN:-}
+      # Optional SMTP defaults (can also be set in Configuração > Email)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     deploy:
       resources:
         limits:
