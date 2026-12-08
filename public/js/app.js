@@ -57,3 +57,22 @@ if (burgerButton && sidebar && sidebarOverlay) {
     });
   });
 }
+
+// Theme toggle (dark by default)
+const themeToggle = document.querySelector("[data-theme-toggle]");
+if (themeToggle) {
+  const label = themeToggle.querySelector("[data-theme-label]");
+  const syncLabel = () => {
+    const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+    if (label) label.textContent = isDark ? "☀ Modo claro" : "☾ Modo escuro";
+  };
+  syncLabel();
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("theme", next);
+    } catch (e) {}
+    syncLabel();
+  });
+}

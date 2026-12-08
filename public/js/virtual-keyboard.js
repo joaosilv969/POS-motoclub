@@ -11,9 +11,9 @@
 
   function isKeyboardEnabled() {
     try {
-      return localStorage.getItem(STORAGE_KEY) !== "0";
+      return localStorage.getItem(STORAGE_KEY) === "1";
     } catch {
-      return true;
+      return false;
     }
   }
 

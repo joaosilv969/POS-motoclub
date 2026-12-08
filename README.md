@@ -115,8 +115,7 @@ docker compose -f docker-compose.yml up -d --build --remove-orphans
 
 ### 4. Open the application in your browser
 
-- Application: `http://localhost:8080`
-- phpMyAdmin: `http://localhost:8081`
+- Application: `http://localhost`
 
 ### 5. Stop the services
 
@@ -198,8 +197,6 @@ Main variables in `.env`:
 - `DB_NAME`
 - `DB_USER`
 - `DB_PASSWORD`
-- `DB_PUBLIC_PORT`
-- `PHPMYADMIN_PUBLIC_PORT`
 - `UPLOAD_DIR`
 - `ADMIN_CANCEL_PIN`
 

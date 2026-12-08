@@ -133,7 +133,7 @@ app.use(
 );
 
 app.use((req, res, next) => {
-  const locale = normalizeLanguage(req.session.language || req.headers["accept-language"]);
+  const locale = normalizeLanguage(req.session.language || "pt-PT");
   req.session.language = locale;
   req.language = locale;
   req.t = createTranslator(locale);

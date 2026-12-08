@@ -1,0 +1,2 @@
+1 | Administrador | admin@bar.local | admin | ativo
+2 | Funcionário | funcionario@bar.local | employee | ativo
