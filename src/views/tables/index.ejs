@@ -42,11 +42,27 @@
 
       <% if (table.order_id) { %>
         <div class="table-total">
-          <span>Conta aberta</span>
+          <span>Conta individual</span>
           <strong><%= money(table.total_amount) %></strong>
           <small><%= table.items_count %> itens · <%= table.user_name %></small>
         </div>
-        <a class="button primary full" href="/tables/<%= table.id %>">Abrir conta</a>
+        <div class="table-card-actions">
+          <a class="button primary full" href="/tables/<%= table.id %>">Abrir conta</a>
+          <% if (Number(table.items_count) > 0) { %>
+            <button
+              class="button close-table full"
+              type="button"
+              data-quick-close
+              data-order-id="<%= table.order_id %>"
+              data-table-name="<%= table.name %>"
+              data-total="<%= table.total_amount %>"
+            >Fechar mesa</button>
+          <% } else { %>
+            <form method="post" action="/tables/orders/<%= table.order_id %>/cancel" data-confirm="Fechar esta mesa? Não tem produtos, por isso fica livre sem gerar venda.">
+              <button class="button close-table full" type="submit">Fechar mesa</button>
+            </form>
+          <% } %>
+        </div>
       <% } else if (table.active) { %>
         <form method="post" action="/tables/<%= table.id %>/open">
           <button class="button primary full" type="submit">Abrir mesa</button>
@@ -68,3 +84,55 @@
     </article>
   <% }) %>
 </section>
+
+<dialog class="quick-close-dialog" data-quick-close-dialog data-locale="<%= locale %>" data-cash-method-id="<%= cashMethodId || '' %>">
+  <form method="dialog" class="quick-close-form" data-quick-close-form>
+    <div class="quick-close-header">
+      <div>
+        <p class="eyebrow">Fechar mesa</p>
+        <h2 data-quick-close-title></h2>
+      </div>
+      <button class="button ghost" type="button" data-quick-close-cancel aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="cart-total">
+      <span>Total</span>
+      <strong data-quick-close-total></strong>
+    </div>
+
+    <label>
+      Pagamento
+      <select data-quick-close-method>
+        <% paymentMethods.forEach((method) => { %>
+          <option value="<%= method.id %>"><%= method.name %></option>
+        <% }) %>
+      </select>
+    </label>
+
+    <div class="cash-payment-section" data-quick-close-cash>
+      <label>
+        Valor recebido
+        <input type="text" data-quick-close-received data-virtual-keyboard="off" placeholder="0,00 €" inputmode="decimal" autocomplete="off" />
+      </label>
+      <div class="cash-keypad">
+        <% ["1","2","3","4","5","6","7","8","9","0",","].forEach((key) => { %>
+          <button type="button" data-quick-close-key="<%= key %>"><%= key %></button>
+        <% }) %>
+        <button type="button" data-quick-close-key="clear">⌫</button>
+      </div>
+      <div class="cash-change">
+        <span>Troco</span>
+        <strong data-quick-close-change>0,00 €</strong>
+      </div>
+    </div>
+
+    <p class="form-error" data-quick-close-error hidden></p>
+
+    <div class="quick-close-actions">
+      <button class="button ghost" type="button" data-quick-close-cancel>Cancelar</button>
+      <button class="button primary" type="button" data-quick-close-confirm>Confirmar pagamento</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/assets/js/tables-index.js?v=<%= assetVersion %>"></script>

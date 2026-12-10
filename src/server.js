@@ -1759,7 +1759,10 @@ app.get(
        ORDER BY bt.active DESC, bt.name ASC`,
     );
 
-    res.render("tables/index", { title: "Mesas", tables });
+    const activePaymentMethods = await paymentMethods.getActivePaymentMethods();
+    const cashMethodId = await paymentMethods.getCashPaymentMethodId();
+
+    res.render("tables/index", { title: "Mesas", tables, paymentMethods: activePaymentMethods, cashMethodId });
   }),
 );
 
@@ -1927,7 +1930,7 @@ app.post(
       ]);
 
       if (!order) {
-        throw new Error(req.t("Conta de mesa não encontrada."));
+        throw new Error(req.t("Conta individual não encontrada."));
       }
 
       const [[product]] = await connection.execute(
@@ -1988,7 +1991,7 @@ app.post(
       ]);
 
       if (!order) {
-        throw new Error(req.t("Conta de mesa não encontrada."));
+        throw new Error(req.t("Conta individual não encontrada."));
       }
 
       const [[item]] = await connection.execute(
@@ -2044,7 +2047,7 @@ app.post(
       ]);
 
       if (!order) {
-        throw new Error(req.t("Conta de mesa não encontrada."));
+        throw new Error(req.t("Conta individual não encontrada."));
       }
 
       await connection.execute("UPDATE table_orders SET status = 'cancelled', closed_at = NOW() WHERE id = ?", [orderId]);
@@ -2084,7 +2087,7 @@ app.post(
       );
 
       if (!order) {
-        throw new Error(req.t("Conta de mesa não encontrada."));
+        throw new Error(req.t("Conta individual não encontrada."));
       }
 
       const [[paymentMethod]] = await connection.execute("SELECT id, code FROM payment_methods WHERE id = ? AND active = 1", [

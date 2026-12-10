@@ -1997,3 +1997,60 @@ html[data-theme="dark"] .sidebar-overlay {
     transform: rotate(360deg);
   }
 }
+
+/* Quick close from the tables overview */
+.table-card-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.button.close-table {
+  background: transparent;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
+.button.close-table:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.quick-close-dialog {
+  width: min(420px, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.quick-close-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.quick-close-form {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.1rem;
+}
+
+.quick-close-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+
+.quick-close-header h2 {
+  margin: 0.2rem 0 0;
+}
+
+.quick-close-dialog .cash-payment-section {
+  margin: 0;
+}
+
+.quick-close-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.5rem;
+}
