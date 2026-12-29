@@ -126,7 +126,10 @@
     const isCash = paymentMethod.value === cashMethodId;
     cashSection.style.display = isCash ? "block" : "none";
     if (isCash && cashReceived) {
-      cashReceived.focus();
+      // On phones and tablets focusing would scroll the page and open the device keyboard.
+      if (window.innerWidth > 1080) {
+        cashReceived.focus();
+      }
       // Calculate change if there's already a value
       updateChange();
     } else {
