@@ -32,6 +32,8 @@ const {
 const { createProductImageUpload } = require("./uploads/product-images");
 const { createMemberFileUploads } = require("./uploads/member-files");
 const { PLACEHOLDERS: EMAIL_PLACEHOLDERS, createEmailService, isValidEmail } = require("./services/email");
+const { createDefaultPasswordCheck } = require("./services/default-passwords");
+const { PLACEHOLDERS: DUES_PLACEHOLDERS, REMINDER_INTERVAL_DAYS, createDuesReminderService } = require("./services/dues-reminders");
 const { PLACEHOLDERS: FACEBOOK_PLACEHOLDERS, createFacebookService } = require("./services/facebook");
 
 const app = express();
@@ -43,6 +45,7 @@ fs.mkdirSync(uploadDir, { recursive: true });
 
 const brandConfig = createBrandConfigStore(uploadDir);
 const paymentMethods = createPaymentMethodService({ pool });
+const defaultPasswords = createDefaultPasswordCheck({ pool });
 
 function createMoneyFormatter(locale = "pt-PT") {
   return (value) =>
@@ -271,6 +274,7 @@ app.use((req, res, next) => {
   res.locals.receiptPrefixBar = brandConfig.receiptPrefixBar();
   res.locals.receiptPrefixMerchandising = brandConfig.receiptPrefixMerchandising();
   res.locals.assetVersion = assetVersion;
+  res.locals.defaultPasswordUsers = defaultPasswords.list();
   res.locals.money = createMoneyFormatter(req.language);
   res.locals.formatDateTime = createDateTimeFormatter(req.language);
   res.locals.makePercent = makePercent;
@@ -310,6 +314,13 @@ const {
 const emailService = createEmailService({
   appName: () => brandConfig.appName(),
   attachmentsDir: emailAttachmentsDir,
+  pool,
+});
+
+const duesReminders = createDuesReminderService({
+  appName: () => brandConfig.appName(),
+  duesAmountForYear,
+  emailService,
   pool,
 });
 
@@ -946,6 +957,8 @@ app.get(
       attachments,
       placeholders: EMAIL_PLACEHOLDERS,
       preview: emailService.preview(settings),
+      duesPlaceholders: DUES_PLACEHOLDERS,
+      duesPreview: duesReminders.preview(settings),
     });
   }),
 );
@@ -1023,6 +1036,24 @@ app.post(
       welcome_body: body,
     });
     flash(req, "success", "Email de boas-vindas atualizado.");
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.post(
+  "/settings/email/dues",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const subject = String(req.body.dues_subject || "").trim();
+    const body = String(req.body.dues_body || "").replace(/\r\n/g, "\n");
+
+    if (!subject || subject.length > 255 || !body.trim()) {
+      flash(req, "error", "Indique o assunto (máx. 255 caracteres) e a mensagem do aviso.");
+      return res.redirect("/settings/email");
+    }
+
+    await emailService.saveSettings({ dues_subject: subject, dues_body: body });
+    flash(req, "success", "Aviso de cotas atualizado.");
     return res.redirect("/settings/email");
   }),
 );
@@ -3044,6 +3075,7 @@ app.post(
       req.session.user.role = role;
     }
 
+    await defaultPasswords.refresh();
     flash(req, "success", "Utilizador atualizado.");
     return res.redirect("/users");
   }),
@@ -3074,6 +3106,7 @@ app.post(
     }
 
     await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
+    await defaultPasswords.refresh();
     flash(req, "success", "Utilizador apagado.");
     return res.redirect("/users");
   }),
@@ -3356,7 +3389,7 @@ app.get(
     const year = parseInteger(req.query.year, currentYear());
     const expectedAmount = await duesAmountForYear(year);
     const q = String(req.query.q || "").trim();
-    const params = [year, year, year];
+    const params = [year, year, year, year];
     let memberFilter = "";
 
     if (q) {
@@ -3370,20 +3403,59 @@ app.get(
          m.*,
          (SELECT COUNT(*) FROM member_dues_payments mdp WHERE mdp.member_id = m.id AND mdp.year = ? AND mdp.status = 'paid') AS paid_count,
          (SELECT COALESCE(SUM(mdp.amount), 0) FROM member_dues_payments mdp WHERE mdp.member_id = m.id AND mdp.year = ? AND mdp.status = 'paid') AS paid_total,
-         (SELECT MAX(mdp.paid_at) FROM member_dues_payments mdp WHERE mdp.member_id = m.id AND mdp.year = ? AND mdp.status = 'paid') AS last_paid_at
+         (SELECT MAX(mdp.paid_at) FROM member_dues_payments mdp WHERE mdp.member_id = m.id AND mdp.year = ? AND mdp.status = 'paid') AS last_paid_at,
+         r.status AS reminder_status, r.error_message AS reminder_error, r.updated_at AS reminder_at
        FROM members m
+       LEFT JOIN dues_reminders r ON r.member_id = m.id AND r.year = ?
        WHERE m.active = 1 ${memberFilter}
        ORDER BY m.name ASC`,
       params,
     );
 
+    let reminders = null;
+    if (req.session.user.role === "admin" && year <= currentYear()) {
+      const [emailSettings, pending] = await Promise.all([emailService.getSettings(), duesReminders.pending(year)]);
+      reminders = {
+        configured: emailService.isConfigured(emailSettings),
+        count: pending.members.length,
+        intervalDays: REMINDER_INTERVAL_DAYS,
+      };
+    }
+
     res.render("dues/index", {
+      reminders,
       title: "Cotas",
       year,
       q,
       expectedAmount,
       members,
     });
+  }),
+);
+
+// Must stay before "/dues/:memberId".
+app.post(
+  "/dues/reminders",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const year = parseInteger(req.body.year, currentYear());
+    if (year > currentYear()) {
+      flash(req, "error", "Só pode enviar avisos do ano atual ou de anos anteriores.");
+      return res.redirect("/dues");
+    }
+
+    const result = await duesReminders.start(year);
+    const errors = {
+      running: "Já há avisos a ser enviados. Aguarde que terminem.",
+      "not-configured": "Configure o servidor de email em Configuração > Email.",
+      none: "Não há sócios para avisar.",
+    };
+    flash(
+      req,
+      result.started ? "success" : "error",
+      result.started ? `A enviar ${result.count} aviso(s). Atualize a página para ver o resultado.` : errors[result.reason],
+    );
+    return res.redirect(`/dues?year=${year}`);
   }),
 );
 
@@ -4566,4 +4638,5 @@ app.use((error, req, res, next) => {
 app.listen(port, () => {
   console.log(`Bar POS disponível em http://localhost:${port}`);
   facebookService.startScheduler();
+  defaultPasswords.refresh();
 });

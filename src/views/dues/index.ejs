@@ -19,6 +19,27 @@
   <a class="button ghost" href="/dues">Limpar</a>
 </form>
 
+<% if (reminders) { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Avisos por email</h2>
+      <a class="button ghost" href="/settings/email">Editar mensagem</a>
+    </div>
+    <% if (!reminders.configured) { %>
+      <p class="text-muted">O servidor de email ainda não está configurado.</p>
+    <% } else { %>
+      <p class="text-muted">
+        <%= reminders.count %> sócio(s) com a cota de <%= year %> em falta podem receber o aviso agora.
+        Ficam de fora os que não têm email e os avisados nos últimos <%= reminders.intervalDays %> dias.
+      </p>
+      <form method="post" action="/dues/reminders" data-confirm="Enviar o aviso de cotas de <%= year %> a <%= reminders.count %> sócio(s)?">
+        <input type="hidden" name="year" value="<%= year %>" />
+        <button class="button primary" type="submit" <%= reminders.count > 0 ? "" : "disabled" %>>Enviar avisos</button>
+      </form>
+    <% } %>
+  </section>
+<% } %>
+
 <section class="panel">
   <div class="table-wrap">
     <table>
@@ -30,6 +51,7 @@
           <th>Pago</th>
           <th>Em falta</th>
           <th>Último pagamento</th>
+          <th>Último aviso</th>
           <th></th>
         </tr>
       </thead>
@@ -48,11 +70,20 @@
             <td><%= money(paidTotal) %></td>
             <td><%= money(due) %></td>
             <td><%= member.last_paid_at ? formatDateTime(member.last_paid_at) : '---' %></td>
+            <td>
+              <% if (member.reminder_status === "failed") { %>
+                <span class="pill danger" title="<%= member.reminder_error %>">Falhou</span>
+              <% } else if (member.reminder_status === "sending") { %>
+                <span class="pill muted">A enviar</span>
+              <% } else { %>
+                <%= member.reminder_at ? formatDateTime(member.reminder_at) : '---' %>
+              <% } %>
+            </td>
             <td><a class="button secondary" href="/dues/<%= member.id %>?year=<%= year %>">Gerir</a></td>
           </tr>
         <% }) %>
         <% if (members.length === 0) { %>
-          <tr><td colspan="7">Sem sócios.</td></tr>
+          <tr><td colspan="8">Sem sócios.</td></tr>
         <% } %>
       </tbody>
     </table>

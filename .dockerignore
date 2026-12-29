@@ -1,0 +1,8 @@
+.git
+.env
+.env.*
+users.txt
+users.taxt
+node_modules
+uploads
+docs

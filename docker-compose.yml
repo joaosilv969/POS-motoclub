@@ -50,7 +50,8 @@ services:
     volumes:
       - /home/volumes/db2:/var/lib/mysql
     ports:
-      - "${DB_PUBLIC_PORT:-3306}:3306"
+      # Só acessível a partir do próprio servidor.
+      - "127.0.0.1:${DB_PUBLIC_PORT:-3306}:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -61,6 +62,37 @@ services:
         limits:
           cpus: '1'
           memory: 512M
+
+  backup1:
+    image: mariadb:11.4
+    container_name: bar-backup1
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/backup.sh"]
+    environment:
+      TZ: ${APP_TIMEZONE:-Europe/Lisbon}
+      DB_HOST: mariadb1
+      DB_NAME: ${DB_NAME:-bar_db}
+      DB_USER: ${DB_USER:-bar_user}
+      DB_PASSWORD: ${DB_PASSWORD:-bar_password}
+      BACKUP_HOUR: ${BACKUP_HOUR:-5}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - /home/volumes/uploads1:/uploads:ro
+      - /home/volumes/backups1:/backups
+    depends_on:
+      mariadb1:
+        condition: service_healthy
+    healthcheck:
+      # Fica "unhealthy" se não houver uma cópia nas últimas 30 horas.
+      test: ["CMD-SHELL", "find /backups -name 'db-*.sql.gz' -mmin -1800 | grep -q ."]
+      interval: 5m
+      start_period: 5m
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
 
   phpmyadmin1:
     image: phpmyadmin:latest

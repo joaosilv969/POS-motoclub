@@ -30,6 +30,12 @@ async function connectWithRetry() {
 }
 
 async function seedUsers(connection) {
+  // Only seed a fresh install: otherwise a renamed or deleted default account would come back with a known password.
+  const [[{ total }]] = await connection.execute("SELECT COUNT(*) AS total FROM users");
+  if (total > 0) {
+    return;
+  }
+
   const users = [
     {
       name: "Administrador",

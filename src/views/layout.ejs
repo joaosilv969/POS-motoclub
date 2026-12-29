@@ -132,6 +132,12 @@
 
       <main class="main-content">
         <%- include("partials/flash") %>
+        <% if (currentUser && currentUser.role === "admin" && defaultPasswordUsers.length > 0) { %>
+          <div class="flash error">
+            Segurança: ainda usam a password de instalação, que é conhecida. Mude já:
+            <% defaultPasswordUsers.forEach((user, index) => { %><%= index ? ", " : "" %><a href="/users/<%= user.id %>/edit"><%= user.name %></a><% }) %>
+          </div>
+        <% } %>
         <%- body %>
       </main>
     </div>

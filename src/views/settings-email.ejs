@@ -88,6 +88,40 @@
 
 <section class="panel">
   <div class="panel-header">
+    <h2>Aviso de cotas em falta</h2>
+  </div>
+  <p class="text-muted">Os avisos são enviados na página <a href="/dues">Cotas</a>.</p>
+
+  <form class="form-stack" method="post" action="/settings/email/dues">
+    <label>
+      Assunto
+      <input name="dues_subject" maxlength="255" required value="<%= settings.dues_subject %>" />
+    </label>
+    <label>
+      Mensagem
+      <textarea class="email-body-input" name="dues_body" required><%= settings.dues_body %></textarea>
+    </label>
+    <div>
+      <p class="field-label">Campos disponíveis</p>
+      <ul class="placeholder-list">
+        <% duesPlaceholders.forEach((item) => { %>
+          <li><code>{{<%= item.key %>}}</code> <span class="text-muted"><%= item.description %></span></li>
+        <% }) %>
+      </ul>
+    </div>
+    <button class="button primary" type="submit">Guardar aviso</button>
+  </form>
+
+  <hr />
+
+  <p class="field-label">Pré-visualização (sócio de exemplo)</p>
+  <div class="email-preview"><strong><%= duesPreview.subject %></strong>
+
+<%= duesPreview.text %></div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
     <h2>Servidor de email (SMTP)</h2>
     <span class="<%= configured ? 'pill success' : 'pill muted' %>"><%= configured ? "Configurado" : "Não configurado" %></span>
   </div>

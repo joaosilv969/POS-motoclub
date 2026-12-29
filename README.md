@@ -286,3 +286,23 @@ Funcionamento:
 - Cada sócio é publicado no máximo uma vez por ano. Quem nasceu a 29 de fevereiro é publicado a 28 nos anos comuns.
 - Se o Facebook recusar, há até 3 tentativas automáticas. Se não houver resposta, fica "Por confirmar" e só se repete manualmente, para evitar duplicados.
 - Se a aplicação estiver desligada durante todo o dia, esse aniversário não é publicado mais tarde.
+
+## Avisos de cotas em falta
+
+Em **Cotas**, um administrador pode enviar um email a todos os sócios ativos com a cota do ano em falta. Quem não tem email ou foi avisado nos últimos 7 dias fica de fora. A mensagem edita-se em **Configuração > Email**.
+
+## Cópias de segurança
+
+O serviço `backup1` guarda todos os dias, a partir das 5h, a base de dados (`db-DATA.sql.gz`) e os ficheiros carregados (`uploads-DATA.tar.gz`) em `/home/volumes/backups1`. As cópias com mais de 14 dias são apagadas. Pode alterar com `BACKUP_HOUR` e `BACKUP_KEEP_DAYS` no `.env`.
+
+- Cópia imediata: `docker exec bar-backup1 bash /backup.sh once`
+- Estado: `docker ps` mostra `bar-backup1` como `unhealthy` se não houver uma cópia nas últimas 30 horas.
+- As cópias têm dados pessoais e credenciais. Estão no mesmo disco da aplicação, por isso copie-as regularmente para outro sítio.
+
+Repor uma cópia **substitui os dados atuais**. Faça primeiro uma cópia imediata e pare a aplicação (`docker stop bar-app1`):
+
+```sh
+sudo gunzip -c /home/volumes/backups1/db-DATA.sql.gz | docker exec -i bar-mariadb1 sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
+sudo tar -xzf /home/volumes/backups1/uploads-DATA.tar.gz -C /home/volumes/uploads1
+docker start bar-app1
+```

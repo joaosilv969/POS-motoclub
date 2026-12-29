@@ -10,6 +10,10 @@ const PLACEHOLDERS = [
   { key: "data", description: "Data de hoje" },
 ];
 
+const DEFAULT_DUES_SUBJECT = "Cota de {{ano}} por regularizar";
+const DEFAULT_DUES_BODY =
+  "Olá {{nome}},\n\nSegundo os nossos registos, a tua cota de {{ano}} ainda tem {{valor_falta}} por pagar.\n\nPodes regularizá-la na sede. Se já pagaste, ignora este email ou avisa-nos.\n\nSaudações,\n{{clube}}";
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isValidEmail(value) {
@@ -57,6 +61,8 @@ function createEmailService({ pool, attachmentsDir, appName }) {
       welcome_enabled: settings.welcome_enabled === undefined ? true : Boolean(settings.welcome_enabled),
       welcome_subject: settings.welcome_subject || "Bem-vindo ao {{clube}}, {{nome}}!",
       welcome_body: settings.welcome_body || "",
+      dues_subject: settings.dues_subject || DEFAULT_DUES_SUBJECT,
+      dues_body: settings.dues_body || DEFAULT_DUES_BODY,
     };
   }
 
@@ -83,8 +89,9 @@ function createEmailService({ pool, attachmentsDir, appName }) {
     return Boolean(settings.smtp_host && settings.from_email);
   }
 
-  function createTransport(settings) {
+  function createTransport(settings, options = {}) {
     return nodemailer.createTransport({
+      ...options,
       host: settings.smtp_host,
       port: Number(settings.smtp_port) || 587,
       secure: Boolean(settings.smtp_secure),
@@ -93,6 +100,21 @@ function createEmailService({ pool, attachmentsDir, appName }) {
       greetingTimeout: 15000,
       socketTimeout: 30000,
     });
+  }
+
+  // One connection reused for several emails. Call close() at the end.
+  function openMailer(settings) {
+    const transport = createTransport(settings, { pool: true, maxConnections: 1 });
+    return {
+      send: (to, message) =>
+        transport.sendMail({
+          from: settings.from_name ? { name: settings.from_name, address: settings.from_email } : settings.from_email,
+          replyTo: settings.reply_to || undefined,
+          to,
+          ...message,
+        }),
+      close: () => transport.close(),
+    };
   }
 
   function memberVariables(member) {
@@ -175,6 +197,7 @@ function createEmailService({ pool, attachmentsDir, appName }) {
     getSettings,
     isConfigured,
     listAttachments,
+    openMailer,
     preview,
     saveSettings,
     sendTest,
