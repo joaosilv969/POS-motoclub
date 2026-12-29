@@ -90,6 +90,14 @@ test("uses the photo endpoint for jpg and falls back to text for webp", async ()
   }
 });
 
+test("uses the configured API version", async () => {
+  for (const [api_version, expected] of [[null, "v27.0"], ["v28.0", "v28.0"]]) {
+    const { calls, service } = setup({ settings: { api_version } });
+    await service.runDue();
+    assert.equal(calls[0].url, `https://graph.facebook.com/${expected}/123/feed`);
+  }
+});
+
 test("refused posts are retried up to three times", async () => {
   const { calls, service, post } = setup({ reply: () => Response.json({ error: { message: "no", code: 190 } }, { status: 400 }) });
   for (let i = 0; i < 5; i += 1) await service.runDue();

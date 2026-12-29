@@ -2,15 +2,16 @@ const express = require("express");
 const asyncRoute = require("../lib/async-route");
 const flash = require("../lib/flash");
 const { parseInteger } = require("../lib/parsing");
-const { formatRideDate, meetingPointUrl, parseRide, routeUrl, whatsappLink, whatsappMessage } = require("../lib/rides");
+const { formatRideDate, parseRide } = require("../lib/rides");
 const { requireAdmin, requireAuth } = require("../middleware/auth");
 const { localNow } = require("../services/facebook");
+const { whatsappLink } = require("../services/whatsapp");
 
 const RIDE_COLUMNS = `r.*, DATE_FORMAT(r.starts_at, '%Y-%m-%dT%H:%i') AS starts_at,
   (SELECT COALESCE(SUM(p.seats), 0) FROM ride_participants p WHERE p.ride_id = r.id) AS seats_taken`;
-const FIELDS = ["title", "starts_at", "meeting_point", "destination", "map_url", "distance_km", "capacity", "price", "description"];
+const FIELDS = ["title", "starts_at", "meeting_point", "destination", "distance_km", "capacity", "price", "description"];
 
-function createRidesRouter({ pool, appName }) {
+function createRidesRouter({ pool, whatsapp }) {
   const router = express.Router();
 
   async function findRide(id) {
@@ -78,19 +79,13 @@ function createRidesRouter({ pool, appName }) {
          ORDER BY name`,
         [ride.id],
       );
-      const message = whatsappMessage(ride, {
-        seatsTaken: Number(ride.seats_taken),
-        clubName: appName(),
-        money: res.locals.money,
-      });
+      const message = await whatsapp.messageForRide(ride, res.locals.money);
       return res.render("rides/show", {
         title: ride.title,
         ride,
         participants,
         members,
         message,
-        meetingPointUrl: meetingPointUrl(ride),
-        routeUrl: routeUrl(ride),
         whatsappUrl: whatsappLink(message),
         formatRideDate,
       });

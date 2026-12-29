@@ -85,10 +85,19 @@ const sidebarOverlay = document.querySelector(".sidebar-overlay");
 
 if (burgerButton && sidebar && sidebarOverlay) {
   const toggleSidebar = () => {
-    sidebar.classList.toggle("open");
-    sidebarOverlay.classList.toggle("active");
-    burgerButton.classList.toggle("active");
+    const isOpen = sidebar.classList.toggle("open");
+    sidebarOverlay.classList.toggle("active", isOpen);
+    burgerButton.classList.toggle("active", isOpen);
+    burgerButton.setAttribute("aria-expanded", String(isOpen));
+    document.body.classList.toggle("menu-open", isOpen);
   };
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && sidebar.classList.contains("open")) {
+      toggleSidebar();
+      burgerButton.focus();
+    }
+  });
 
   burgerButton.addEventListener("click", toggleSidebar);
   sidebarOverlay.addEventListener("click", toggleSidebar);
@@ -101,6 +110,55 @@ if (burgerButton && sidebar && sidebarOverlay) {
       }
     });
   });
+}
+
+// Wide tables become a list of cards on phones: each cell carries its column title.
+document.querySelectorAll(".table-wrap > table").forEach((table) => {
+  const headers = Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent.trim());
+  if (headers.length <= 3 && !table.querySelector(".actions-cell")) {
+    return;
+  }
+
+  table.classList.add("card-table");
+  table.querySelectorAll("tbody tr").forEach((row) => {
+    Array.from(row.cells).forEach((cell, index) => {
+      if (cell.colSpan > 1) {
+        return;
+      }
+      if (headers[index]) {
+        cell.dataset.label = headers[index];
+      }
+      if (!cell.children.length && !cell.textContent.trim()) {
+        cell.classList.add("is-empty");
+      }
+    });
+  });
+});
+
+// Phone cart bar: mirrors the cart total and errors, and hides once the cart itself is on screen.
+const cartBar = document.querySelector("[data-cart-bar]");
+const cartPanel = document.querySelector(".cart-panel");
+if (cartBar && cartPanel) {
+  const total = cartPanel.querySelector(".cart-total strong");
+  const error = cartPanel.querySelector(".form-error");
+  const barTotal = cartBar.querySelector("[data-cart-bar-total]");
+  const barError = cartBar.querySelector("[data-cart-bar-error]");
+  const syncBar = () => {
+    barTotal.textContent = total.textContent;
+    barError.textContent = error.textContent;
+    barError.hidden = error.hidden;
+  };
+
+  syncBar();
+  const observer = new MutationObserver(syncBar);
+  observer.observe(total, { childList: true, characterData: true, subtree: true });
+  observer.observe(error, { childList: true, characterData: true, subtree: true, attributes: true });
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => {
+      cartBar.classList.toggle("is-hidden", entry.isIntersecting);
+    }, { rootMargin: "0px 0px -120px 0px" }).observe(cartPanel);
+  }
 }
 
 // Theme toggle (dark by default)

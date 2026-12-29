@@ -142,6 +142,11 @@
       Token de acesso da página
       <input type="password" name="page_access_token" autocomplete="new-password" placeholder="<%= hasToken ? 'Guardado (deixe vazio para manter)' : '' %>" />
     </label>
+    <label>
+      Versão da API
+      <input name="api_version" maxlength="10" pattern="v[0-9]{1,3}\.[0-9]" placeholder="<%= defaultApiVersion %>" value="<%= settings.api_version %>" />
+    </label>
+    <p class="field-hint">Só precisa de mudar quando o Facebook retirar esta versão. Vazio usa <%= defaultApiVersion %>.</p>
     <p class="field-hint">Use um token da página de longa duração. Os passos para o obter estão no README.</p>
     <% if (hasToken) { %>
       <label class="toggle-field">

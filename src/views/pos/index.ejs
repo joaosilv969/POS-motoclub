@@ -58,7 +58,7 @@
     </div>
   </div>
 
-  <aside class="cart-panel">
+  <aside class="cart-panel" id="cart">
     <div class="panel-header">
       <h2>Venda atual</h2>
       <button class="button ghost" type="button" data-clear-cart>Limpar</button>
@@ -114,6 +114,8 @@
     </div>
   </aside>
 </section>
+
+<%- include("../partials/cart-bar") %>
 
 <script src="/assets/js/pos.js?v=<%= assetVersion %>"></script>
 <noscript>

@@ -12,6 +12,7 @@ const pool = require("./db");
 const { createBrandConfigStore } = require("./config/brand-config");
 const asyncRoute = require("./lib/async-route");
 const flash = require("./lib/flash");
+const { createLoginLimiter } = require("./lib/login-limiter");
 const { issueLoginCaptcha, verifyLoginCaptcha } = require("./lib/login-captcha");
 const { currentYear, parseInteger, parseNumber } = require("./lib/parsing");
 const { requireAdmin, requireAuth } = require("./middleware/auth");
@@ -29,15 +30,18 @@ const {
   preserveStockReportQuery,
   rowsToCsv,
 } = require("./services/report-utils");
+const { PLACEHOLDERS: WHATSAPP_PLACEHOLDERS, createWhatsappService } = require("./services/whatsapp");
 const { createRidesRouter } = require("./routes/rides");
 const { createProductImageUpload } = require("./uploads/product-images");
-const { createMemberFileUploads } = require("./uploads/member-files");
+const { CLUB_DOCUMENTS, createMemberFileUploads } = require("./uploads/member-files");
 const { PLACEHOLDERS: EMAIL_PLACEHOLDERS, createEmailService, isValidEmail } = require("./services/email");
 const { createDefaultPasswordCheck } = require("./services/default-passwords");
 const { PLACEHOLDERS: DUES_PLACEHOLDERS, REMINDER_INTERVAL_DAYS, createDuesReminderService } = require("./services/dues-reminders");
-const { PLACEHOLDERS: FACEBOOK_PLACEHOLDERS, createFacebookService } = require("./services/facebook");
+const { DEFAULT_API_VERSION, PLACEHOLDERS: FACEBOOK_PLACEHOLDERS, createFacebookService } = require("./services/facebook");
 
 const app = express();
+// The application is only reachable through the reverse proxy, which says whether the visit was over HTTPS.
+app.set("trust proxy", 1);
 const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads");
 const port = Number(process.env.APP_PORT || 3000);
 const assetVersion = process.env.ASSET_VERSION || String(Date.now());
@@ -46,6 +50,7 @@ fs.mkdirSync(uploadDir, { recursive: true });
 
 const brandConfig = createBrandConfigStore(uploadDir);
 const paymentMethods = createPaymentMethodService({ pool });
+const loginLimiter = createLoginLimiter();
 const defaultPasswords = createDefaultPasswordCheck({ pool });
 
 function createMoneyFormatter(locale = "pt-PT") {
@@ -134,7 +139,8 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production" && process.env.FORCE_HTTPS === "true",
+      // Secure over HTTPS, while still allowing access by IP over HTTP.
+      secure: "auto",
       maxAge: 1000 * 60 * 60 * 10,
     },
   }),
@@ -301,8 +307,10 @@ const {
   uploadedFiles,
   removeEmailAttachment,
   removeMemberImages,
+  saveClubDocument,
   saveEmailAttachments,
   saveMemberImages,
+  uploadClubDocument,
   uploadEmailAttachments,
   uploadMemberImages,
 } = createMemberFileUploads({
@@ -324,6 +332,8 @@ const duesReminders = createDuesReminderService({
   emailService,
   pool,
 });
+
+const whatsappService = createWhatsappService({ appName: () => brandConfig.appName(), pool });
 
 const facebookService = createFacebookService({
   appName: () => brandConfig.appName(),
@@ -725,6 +735,11 @@ app.get("/login", (req, res) => {
 app.post(
   "/login",
   asyncRoute(async (req, res) => {
+    if (loginLimiter.isBlocked(req.ip)) {
+      flash(req, "error", "Demasiadas tentativas falhadas. Aguarde 15 minutos e tente novamente.");
+      return res.redirect("/login");
+    }
+
     if (!verifyLoginCaptcha(req.session, req.body)) {
       flash(req, "error", "Confirme que não é um robô.");
       return res.redirect("/login");
@@ -734,6 +749,7 @@ app.post(
     const password = String(req.body.password || "");
     const pin = String(req.body.pin || "").trim();
 
+    loginLimiter.recordAttempt(req.ip);
     let user = null;
 
     if (identifier || password) {
@@ -757,6 +773,7 @@ app.post(
       flash(req, "error", "Credenciais inválidas.");
       return res.redirect("/login");
     }
+    loginLimiter.reset(req.ip);
 
     req.session.user = {
       id: user.id,
@@ -804,8 +821,24 @@ app.get(
   requireAdmin,
   asyncRoute(async (req, res) => {
     const [duesYears] = await pool.execute("SELECT * FROM dues_years ORDER BY year DESC");
+    const [emailSettings, facebookSettings] = await Promise.all([emailService.getSettings(), facebookService.getSettings()]);
     res.render("settings", {
       title: "Configuração",
+      integrations: [
+        {
+          name: "Email",
+          description: "Servidor SMTP, boas-vindas, estatutos, regulamento interno e aviso de cotas",
+          href: "/settings/email",
+          configured: emailService.isConfigured(emailSettings),
+        },
+        {
+          name: "Facebook",
+          description: "Ligação à página, versão da API e texto dos aniversários",
+          href: "/settings/facebook",
+          configured: facebookService.isConfigured(facebookSettings),
+        },
+        { name: "WhatsApp", description: "Textos dos passeios e dos cancelamentos", href: "/settings/whatsapp", configured: true },
+      ],
       brandMarkImage: brandConfig.get().brandMarkImage || null,
       appName: brandConfig.appName(),
       appSubtitle: brandConfig.appSubtitle(),
@@ -955,7 +988,11 @@ app.get(
       settings,
       hasPassword: Boolean(settings.smtp_password),
       configured: emailService.isConfigured(settings),
-      attachments,
+      attachments: attachments.filter((attachment) => !attachment.kind),
+      clubDocuments: CLUB_DOCUMENTS.map((document) => ({
+        ...document,
+        file: attachments.find((attachment) => attachment.kind === document.kind) || null,
+      })),
       placeholders: EMAIL_PLACEHOLDERS,
       preview: emailService.preview(settings),
       duesPlaceholders: DUES_PLACEHOLDERS,
@@ -1060,6 +1097,26 @@ app.post(
 );
 
 app.post(
+  "/settings/email/documents/:kind",
+  requireAdmin,
+  uploadClubDocument,
+  asyncRoute(async (req, res) => {
+    const document = CLUB_DOCUMENTS.find((item) => item.kind === req.params.kind);
+    if (!document || !req.file) {
+      if (req.file) {
+        fs.unlink(req.file.path, () => {});
+      }
+      flash(req, "error", "Selecione o ficheiro do documento.");
+      return res.redirect("/settings/email");
+    }
+
+    const saved = await saveClubDocument(document, req.file);
+    flash(req, saved ? "success" : "error", saved ? `${document.label}: documento guardado.` : "O documento tem de ser PDF, Word ou ODT.");
+    return res.redirect("/settings/email");
+  }),
+);
+
+app.post(
   "/settings/email/attachments",
   requireAdmin,
   uploadEmailAttachments,
@@ -1119,6 +1176,37 @@ app.post(
   }),
 );
 app.get(
+  "/settings/whatsapp",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const settings = await whatsappService.getSettings();
+    res.render("settings-whatsapp", {
+      title: "Configuração do WhatsApp",
+      settings,
+      placeholders: WHATSAPP_PLACEHOLDERS,
+      preview: whatsappService.preview(settings, res.locals.money),
+    });
+  }),
+);
+
+app.post(
+  "/settings/whatsapp",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    try {
+      await whatsappService.saveSettings(req.body);
+      flash(req, "success", "Mensagens do WhatsApp atualizadas.");
+    } catch (error) {
+      if (!(error instanceof RangeError)) {
+        throw error;
+      }
+      flash(req, "error", error.message);
+    }
+    return res.redirect("/settings/whatsapp");
+  }),
+);
+
+app.get(
   "/settings/facebook",
   requireAdmin,
   asyncRoute(async (req, res) => {
@@ -1129,6 +1217,7 @@ app.get(
       hasToken: Boolean(settings.page_access_token),
       configured: facebookService.isConfigured(settings),
       placeholders: FACEBOOK_PLACEHOLDERS,
+      defaultApiVersion: DEFAULT_API_VERSION,
       preview: facebookService.preview(settings),
       birthdays: await facebookService.upcomingBirthdays(),
       posts: await facebookService.recentPosts(),
@@ -1148,7 +1237,14 @@ app.post(
       return res.redirect("/settings/facebook");
     }
 
-    const patch = { page_id: pageId || null };
+    const apiVersion = String(req.body.api_version || "").trim();
+    if (apiVersion && !/^v\d{1,3}\.\d$/.test(apiVersion)) {
+      flash(req, "error", "A versão da API tem de ter o formato v27.0.");
+      return res.redirect("/settings/facebook");
+    }
+
+    // The default is stored as NULL, so it follows future updates of the application.
+    const patch = { page_id: pageId || null, api_version: apiVersion && apiVersion !== DEFAULT_API_VERSION ? apiVersion : null };
     // Keep the stored token unless a new one is typed or removal is requested.
     if (req.body.clear_token) {
       patch.page_access_token = null;
@@ -4616,7 +4712,7 @@ app.get(
   }),
 );
 
-app.use("/rides", createRidesRouter({ appName: () => brandConfig.appName(), pool }));
+app.use("/rides", createRidesRouter({ pool, whatsapp: whatsappService }));
 
 app.use((req, res) => {
   if (!req.session.user) {

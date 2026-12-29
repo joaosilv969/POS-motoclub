@@ -1,0 +1,45 @@
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Configuração</p>
+    <h1>WhatsApp</h1>
+  </div>
+  <a class="button secondary" href="/settings">Voltar</a>
+</section>
+
+<section class="panel">
+  <div class="panel-header"><h2>Mensagens dos passeios</h2></div>
+  <p class="text-muted">São os textos do botão "Partilhar no WhatsApp". A partilha não precisa de chaves nem de conta de API.</p>
+
+  <form class="form-stack" method="post" action="/settings/whatsapp">
+    <label>
+      Anúncio do passeio
+      <textarea class="email-body-input" name="ride_message" maxlength="2000"><%= settings.ride_message %></textarea>
+    </label>
+    <label>
+      Texto de inscrição
+      <textarea name="ride_signup_text" maxlength="2000"><%= settings.ride_signup_text %></textarea>
+    </label>
+    <label>
+      Aviso de cancelamento
+      <textarea class="email-body-input" name="ride_cancelled_message" maxlength="2000"><%= settings.ride_cancelled_message %></textarea>
+    </label>
+    <p class="field-hint">Deixe um texto vazio para repor o original. As linhas cujos campos não tenham valor não aparecem na mensagem. Use *asteriscos* para negrito.</p>
+
+    <div>
+      <p class="field-label">Campos disponíveis</p>
+      <ul class="placeholder-list">
+        <% placeholders.forEach((item) => { %>
+          <li><code>{{<%= item.key %>}}</code> <span class="text-muted"><%= item.description %></span></li>
+        <% }) %>
+      </ul>
+    </div>
+    <button class="button primary" type="submit">Guardar mensagens</button>
+  </form>
+
+  <hr />
+
+  <p class="field-label">Pré-visualização do anúncio</p>
+  <div class="email-preview"><%= preview.announcement %></div>
+  <p class="field-label">Pré-visualização do cancelamento</p>
+  <div class="email-preview"><%= preview.cancelled %></div>
+</section>

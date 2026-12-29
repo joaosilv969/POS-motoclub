@@ -1,11 +1,26 @@
 <section class="page-header">
   <div>
     <p class="eyebrow">Configuração</p>
-    <h1>Marca</h1>
+    <h1>Configuração</h1>
   </div>
-  <div class="button-row">
-    <a class="button secondary" href="/settings/email">Email de boas-vindas</a>
-    <a class="button secondary" href="/settings/facebook">Facebook</a>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Integrações e textos</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <% integrations.forEach((item) => { %>
+          <tr>
+            <td><strong><%= item.name %></strong><br /><span class="text-muted"><%= item.description %></span></td>
+            <td><span class="pill <%= item.configured ? 'success' : 'muted' %>"><%= item.configured ? "Configurado" : "Não configurado" %></span></td>
+            <td class="actions-cell"><a class="button secondary" href="<%= item.href %>">Configurar</a></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
   </div>
 </section>
 

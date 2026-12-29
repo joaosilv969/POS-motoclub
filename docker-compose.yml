@@ -6,8 +6,9 @@ services:
     image: bar-pos-app1:latest
     container_name: bar-app1
     restart: unless-stopped
-    ports:
-      - "${APP_PUBLIC_PORT:-80}:3000"
+    # Sem porta pública: o acesso é feito pelo serviço npm1.
+    expose:
+      - "3000"
     volumes:
       - /home/volumes/uploads1:/app1/uploads
     depends_on:
@@ -16,12 +17,12 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       APP_PORT: 3000
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-production}
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET no ficheiro .env}
       DB_HOST: mariadb1
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-bar_db}
       DB_USER: ${DB_USER:-bar_user}
-      DB_PASSWORD: ${DB_PASSWORD:-bar_password}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no ficheiro .env}
       UPLOAD_DIR: /app1/uploads
       ADMIN_CANCEL_PIN: ${ADMIN_CANCEL_PIN:-}
       APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Lisbon}
@@ -38,20 +39,53 @@ services:
           cpus: '0.5'
           memory: 512M
 
+  # Nginx Proxy Manager: recebe os pedidos da internet e trata dos domínios e certificados.
+  npm1:
+    image: jc21/nginx-proxy-manager:2
+    container_name: bar-npm1
+    restart: unless-stopped
+    ports:
+      - "${APP_PUBLIC_PORT:-80}:80"
+      - "443:443"
+      # Painel de administração: só acessível a partir do próprio servidor (túnel SSH).
+      - "127.0.0.1:81:81"
+    environment:
+      TZ: ${APP_TIMEZONE:-Europe/Lisbon}
+      # Só contam no primeiro arranque. Depois, a conta gere-se no painel.
+      INITIAL_ADMIN_EMAIL: ${NPM_ADMIN_EMAIL:?Defina NPM_ADMIN_EMAIL no ficheiro .env}
+      INITIAL_ADMIN_PASSWORD: ${NPM_ADMIN_PASSWORD:?Defina NPM_ADMIN_PASSWORD no ficheiro .env}
+    volumes:
+      - /home/volumes/npm1/data:/data
+      - /home/volumes/npm1/letsencrypt:/etc/letsencrypt
+    depends_on:
+      - app1
+    healthcheck:
+      test: ["CMD", "/usr/bin/check-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+
   mariadb1:
     image: mariadb:11.4
     container_name: bar-mariadb1
     restart: unless-stopped
     environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+      # O root só entra a partir do próprio contentor.
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD no ficheiro .env}
       MARIADB_DATABASE: ${DB_NAME:-bar_db}
       MARIADB_USER: ${DB_USER:-bar_user}
-      MARIADB_PASSWORD: ${DB_PASSWORD:-bar_password}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no ficheiro .env}
     volumes:
       - /home/volumes/db2:/var/lib/mysql
     ports:
       # Só acessível a partir do próprio servidor.
-      - "127.0.0.1:${DB_PUBLIC_PORT:-3306}:3306"
+      - "127.0.0.1:${DB_PUBLIC_PORT:-3F306}:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -73,7 +107,7 @@ services:
       DB_HOST: mariadb1
       DB_NAME: ${DB_NAME:-bar_db}
       DB_USER: ${DB_USER:-bar_user}
-      DB_PASSWORD: ${DB_PASSWORD:-bar_password}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no ficheiro .env}
       BACKUP_HOUR: ${BACKUP_HOUR:-5}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:

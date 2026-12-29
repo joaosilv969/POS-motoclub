@@ -2,7 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const { renderTemplate } = require("./email");
 
-const GRAPH_URL = "https://graph.facebook.com/v27.0";
+const GRAPH_URL = "https://graph.facebook.com";
+const DEFAULT_API_VERSION = "v27.0";
 const REQUEST_TIMEOUT_MS = 30000;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_AUTOMATIC_ATTEMPTS = 3;
@@ -75,6 +76,7 @@ function createFacebookService({
     return {
       page_id: settings.page_id || "",
       page_access_token: settings.page_access_token || "",
+      api_version: settings.api_version || DEFAULT_API_VERSION,
       birthday_enabled: Boolean(settings.birthday_enabled),
       birthday_hour: settings.birthday_hour ?? 9,
       birthday_include_photo: settings.birthday_include_photo === undefined || Boolean(settings.birthday_include_photo),
@@ -102,7 +104,7 @@ function createFacebookService({
   }
 
   async function request(settings, endpoint, options = {}) {
-    const response = await fetchImpl(`${GRAPH_URL}/${endpoint}`, {
+    const response = await fetchImpl(`${GRAPH_URL}/${settings.api_version}/${endpoint}`, {
       ...options,
       headers: { Authorization: `Bearer ${settings.page_access_token}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -275,4 +277,4 @@ function createFacebookService({
   };
 }
 
-module.exports = { PLACEHOLDERS, birthdayInYear, createFacebookService, daysUntilBirthday, localNow };
+module.exports = { DEFAULT_API_VERSION, PLACEHOLDERS, birthdayInYear, createFacebookService, daysUntilBirthday, localNow };

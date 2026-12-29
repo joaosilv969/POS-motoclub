@@ -127,8 +127,10 @@ docker compose -f docker-compose.yaml down
 
 For testing and first setup:
 
-- Admin: `admin@bar.local` / `admin123`
-- Employee: `funcionario@bar.local` / `funcionario123`
+- Admin: `admin@bar.local`
+- Employee: `funcionario@bar.local`
+
+As passwords são geradas na primeira instalação e aparecem uma só vez no registo: `docker logs bar-app1 | grep "Conta inicial"`. Mude-as depois de entrar.
 
 ## Install Docker on Ubuntu
 
@@ -311,6 +313,22 @@ docker start bar-app1
 
 Em **Clube > Passeios**, os administradores criam, editam e cancelam passeios. Qualquer utilizador da aplicação pode inscrever sócios ou convidados e marcar pagamentos e presenças. O pendura conta para a lotação. Os pagamentos dos passeios não entram no resumo de caixa.
 
-A página do passeio e a mensagem incluem links do Google Maps para o ponto de encontro e para a rota. Não é precisa chave de API. Para uma rota com paragens, cole no formulário o link de partilha do Google Maps.
+Os textos editam-se em **Configuração > WhatsApp**.
 
 **Partilhar no WhatsApp** abre o WhatsApp com o anúncio já escrito, para escolher o grupo e enviar. As respostas ficam no WhatsApp e as inscrições são registadas à mão na aplicação.
+
+## Domínio e HTTPS (Nginx Proxy Manager)
+
+O serviço `npm1` recebe os pedidos nas portas 80 e 443. O painel não está exposto na internet: abre-se por um túnel SSH, a partir do seu computador.
+
+```sh
+ssh -L 8181:127.0.0.1:81 UTILIZADOR@IP_DO_SERVIDOR
+```
+
+Com o túnel aberto, entre em <http://localhost:8181>. A conta inicial está no `.env` (`NPM_ADMIN_EMAIL` e `NPM_ADMIN_PASSWORD`) e só é usada no primeiro arranque.
+
+1. Crie no DNS um registo A do domínio com o IP público do servidor.
+2. Em **Hosts > Proxy Hosts**, crie ou edite o domínio: `http`, `app1`, porta `3000`.
+3. No separador **SSL**, peça um certificado novo Let's Encrypt e ative **Force SSL**. A renovação é automática.
+
+O acesso pelo IP continua em HTTP através do host com o IP do servidor. Se o IP mudar, edite esse host no painel. Os certificados e as configurações do painel ficam em `/home/volumes/npm1`, que não entra nas cópias de segurança diárias.

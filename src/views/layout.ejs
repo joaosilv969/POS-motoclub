@@ -2,7 +2,7 @@
 <html lang="<%= locale %>" data-theme="dark">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <script src="/assets/js/theme.js?v=<%= assetVersion %>"></script>
     <title><%= title %> | <%= appName %></title>
@@ -17,7 +17,7 @@
     data-vk-render-error="<%= t('Erro ao carregar teclado.') %>"
   >
     <div class="app-shell">
-      <aside class="sidebar">
+      <aside class="sidebar" id="sidebar">
         <a class="brand" href="/">
           <% if (brandMarkImage) { %>
             <span class="brand-mark">
@@ -114,7 +114,7 @@
       </aside>
 
       <header class="mobile-header">
-        <button class="burger-button" aria-label="<%= t('Abrir menu') %>">
+        <button class="burger-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="<%= t('Abrir menu') %>">
           <span></span>
           <span></span>
           <span></span>

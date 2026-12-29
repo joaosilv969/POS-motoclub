@@ -1,5 +1,6 @@
 require("dotenv").config();
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
@@ -40,13 +41,11 @@ async function seedUsers(connection) {
     {
       name: "Administrador",
       email: "admin@bar.local",
-      password: "admin123",
       role: "admin",
     },
     {
       name: "Funcionário",
       email: "funcionario@bar.local",
-      password: "funcionario123",
       role: "employee",
     },
   ];
@@ -57,7 +56,10 @@ async function seedUsers(connection) {
       continue;
     }
 
-    const passwordHash = await bcrypt.hash(user.password, 12);
+    // Shown only once, in the log of the first start.
+    const password = crypto.randomBytes(9).toString("base64url");
+    console.log(`Conta inicial criada: ${user.email} / ${password} (mude a password depois de entrar)`);
+    const passwordHash = await bcrypt.hash(password, 12);
     await connection.execute(
       "INSERT INTO users (name, email, password_hash, role, active) VALUES (?, ?, ?, ?, 1)",
       [user.name, user.email, passwordHash, user.role],

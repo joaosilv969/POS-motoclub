@@ -27,6 +27,13 @@ const allowedAttachmentExtensions = new Set([
 
 const MAX_MEMBER_IMAGES = 10;
 
+// Fixed club documents, sent with every welcome email.
+const CLUB_DOCUMENTS = [
+  { kind: "estatutos", label: "Estatutos" },
+  { kind: "regulamento", label: "Regulamento interno" },
+];
+const CLUB_DOCUMENT_EXTENSIONS = [".pdf", ".doc", ".docx", ".odt"];
+
 function uniqueFileName(originalName) {
   const extension = path.extname(originalName).toLowerCase();
   return `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
@@ -96,6 +103,7 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
     ]),
     "/members",
   );
+  const uploadClubDocument = wrap(attachmentUpload.single("document"), "/settings/email");
   const uploadEmailAttachments = wrap(attachmentUpload.array("attachments", 5), "/settings/email");
 
   function deleteFile(dir, fileName) {
@@ -179,6 +187,26 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
     }
   }
 
+  // Stores the document, replacing the previous one of the same kind. Returns false if the file type is not accepted.
+  async function saveClubDocument(document, file) {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (!CLUB_DOCUMENT_EXTENSIONS.includes(extension)) {
+      deleteFile(attachmentsDir, file.filename);
+      return false;
+    }
+    const [[previous]] = await pool.execute("SELECT file_name FROM email_attachments WHERE kind = ?", [document.kind]);
+    await pool.execute(
+      `INSERT INTO email_attachments (kind, file_name, original_name, mime_type, file_size) VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE file_name = VALUES(file_name), original_name = VALUES(original_name),
+         mime_type = VALUES(mime_type), file_size = VALUES(file_size), created_at = NOW()`,
+      [document.kind, file.filename, `${document.label}${extension}`, file.mimetype, file.size],
+    );
+    if (previous) {
+      deleteFile(attachmentsDir, previous.file_name);
+    }
+    return true;
+  }
+
   async function removeEmailAttachment(attachmentId) {
     const [[attachment]] = await pool.execute("SELECT id, file_name FROM email_attachments WHERE id = ?", [attachmentId]);
     if (!attachment) {
@@ -196,13 +224,16 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
     uploadedFiles,
     removeEmailAttachment,
     removeMemberImages,
+    saveClubDocument,
     saveEmailAttachments,
     saveMemberImages,
+    uploadClubDocument,
     uploadEmailAttachments,
     uploadMemberImages,
   };
 }
 
 module.exports = {
+  CLUB_DOCUMENTS,
   createMemberFileUploads,
 };

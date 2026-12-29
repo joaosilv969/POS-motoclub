@@ -49,7 +49,48 @@
 
 <section class="panel">
   <div class="panel-header">
-    <h2>Anexos</h2>
+    <h2>Estatutos e regulamento interno</h2>
+  </div>
+  <p class="text-muted">Seguem em anexo em todos os emails de boas-vindas. PDF, Word ou ODT, máx. 10 MB.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Documento</th><th>Ficheiro atual</th><th>Carregar</th><th></th></tr></thead>
+      <tbody>
+        <% clubDocuments.forEach((document) => { %>
+          <tr>
+            <td><strong><%= document.label %></strong></td>
+            <td>
+              <% if (document.file) { %>
+                <a href="/settings/email/attachments/<%= document.file.id %>"><%= document.file.original_name %></a>
+                <span class="text-muted"><%= formatDateTime(document.file.created_at) %></span>
+              <% } else { %>
+                <span class="pill muted">Em falta</span>
+              <% } %>
+            </td>
+            <td>
+              <form class="button-row" method="post" action="/settings/email/documents/<%= document.kind %>" enctype="multipart/form-data">
+                <input type="file" name="document" required accept=".pdf,.doc,.docx,.odt" aria-label="Ficheiro: <%= document.label %>" />
+                <button class="button secondary" type="submit"><%= document.file ? "Substituir" : "Carregar" %></button>
+              </form>
+            </td>
+            <td class="actions-cell">
+              <% if (document.file) { %>
+                <form method="post" action="/settings/email/attachments/<%= document.file.id %>/delete" data-confirm="Remover este documento?">
+                  <button class="button danger" type="submit">Remover</button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Outros anexos</h2>
   </div>
   <p class="text-muted">Estes ficheiros são enviados em todos os emails de boas-vindas.</p>
 
