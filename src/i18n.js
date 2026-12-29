@@ -4,6 +4,8 @@ const SUPPORTED_LANGUAGES = [
 ];
 
 const EN_TRANSLATIONS = {
+  "Atualizar": "Refresh",
+  "Há dados novos nesta página.": "There is new data on this page.",
   "Abrir menu": "Open menu",
   "Administrador": "Administrator",
   "Adicione produtos antes de finalizar.": "Add products before finishing.",

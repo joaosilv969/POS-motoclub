@@ -12,6 +12,7 @@ const pool = require("./db");
 const { createBrandConfigStore } = require("./config/brand-config");
 const asyncRoute = require("./lib/async-route");
 const flash = require("./lib/flash");
+const { createLiveUpdates, isLiveCheck, stampPage } = require("./lib/live-updates");
 const { createLoginLimiter } = require("./lib/login-limiter");
 const { issueLoginCaptcha, verifyLoginCaptcha } = require("./lib/login-captcha");
 const { currentYear, parseInteger, parseNumber } = require("./lib/parsing");
@@ -51,6 +52,7 @@ fs.mkdirSync(uploadDir, { recursive: true });
 const brandConfig = createBrandConfigStore(uploadDir);
 const paymentMethods = createPaymentMethodService({ pool });
 const loginLimiter = createLoginLimiter();
+const liveUpdates = createLiveUpdates();
 const defaultPasswords = createDefaultPasswordCheck({ pool });
 
 function createMoneyFormatter(locale = "pt-PT") {
@@ -170,7 +172,7 @@ app.use((req, res, next) => {
         return next(error);
       }
 
-      const localizedHtml = translateHtml(html, locale);
+      const localizedHtml = stampPage(translateHtml(html, locale));
       if (typeof renderCallback === "function") {
         return renderCallback(null, localizedHtml);
       }
@@ -189,6 +191,9 @@ app.use(
     maxAge: process.env.NODE_ENV === "production" ? "30d" : 0,
   }),
 );
+
+app.use(liveUpdates.middleware);
+app.get("/live/events", liveUpdates.stream);
 
 async function verifyAdminCancelPin(connection, pin) {
   const normalizedPin = String(pin || "").trim();
@@ -265,7 +270,9 @@ async function loginPinExists(connection, pin, excludedUserId = null) {
 app.use((req, res, next) => {
   const currentBrandMarkImage = brandConfig.get().brandMarkImage || null;
   res.locals.currentUser = req.session.user || null;
-  res.locals.flash = req.session.flash || null;
+  // A background check must not use up a message the user has not seen yet.
+  const liveCheck = isLiveCheck(req);
+  res.locals.flash = liveCheck ? null : req.session.flash || null;
   res.locals.currentPath = req.path;
   res.locals.currentUrl = req.originalUrl;
   res.locals.language = req.language;
@@ -285,7 +292,9 @@ app.use((req, res, next) => {
   res.locals.money = createMoneyFormatter(req.language);
   res.locals.formatDateTime = createDateTimeFormatter(req.language);
   res.locals.makePercent = makePercent;
-  delete req.session.flash;
+  if (!liveCheck) {
+    delete req.session.flash;
+  }
   next();
 });
 

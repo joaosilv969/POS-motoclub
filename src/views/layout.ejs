@@ -10,6 +10,12 @@
   </head>
   <body
     data-locale="<%= locale %>"
+    <% if (liveEnabled) { %>
+    data-live-version="<%= liveVersion %>"
+    data-live-hash="__LIVE_HASH__"
+    data-live-message="<%= t('Há dados novos nesta página.') %>"
+    data-live-action="<%= t('Atualizar') %>"
+    <% } %>
     data-vk-aria-label="<%= t('Teclado no ecrã') %>"
     data-vk-title="<%= t('Teclado') %>"
     data-vk-close-label="<%= t('Fechar') %>"
@@ -132,7 +138,7 @@
       <div class="sidebar-overlay"></div>
 
       <main class="main-content">
-        <%- include("partials/flash") %>
+        <!--live:ignore--><%- include("partials/flash") %><!--/live:ignore-->
         <% if (currentUser && currentUser.role === "admin" && defaultPasswordUsers.length > 0) { %>
           <div class="flash error">
             Segurança: ainda usam a password de instalação, que é conhecida. Mude já:
@@ -144,6 +150,7 @@
     </div>
 
     <script src="/assets/js/app.js?v=<%= assetVersion %>"></script>
+    <script src="/assets/js/live.js?v=<%= assetVersion %>"></script>
     <script src="/assets/js/virtual-keyboard.js?v=<%= assetVersion %>"></script>
   </body>
 </html>

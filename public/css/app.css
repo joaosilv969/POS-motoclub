@@ -610,6 +610,25 @@ button:disabled {
   font-weight: 800;
 }
 
+.live-banner {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  padding: 0.6rem 0.75rem 0.6rem 1rem;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
 .flash.success {
   background: #e6f4ec;
   color: #17623b;

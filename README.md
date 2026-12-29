@@ -331,4 +331,4 @@ Com o túnel aberto, entre em <http://localhost:8181>. A conta inicial está no 
 2. Em **Hosts > Proxy Hosts**, crie ou edite o domínio: `http`, `app1`, porta `3000`.
 3. No separador **SSL**, peça um certificado novo Let's Encrypt e ative **Force SSL**. A renovação é automática.
 
-O acesso pelo IP continua em HTTP através do host com o IP do servidor. Se o IP mudar, edite esse host no painel. Os certificados e as configurações do painel ficam em `/home/volumes/npm1`, que não entra nas cópias de segurança diárias.
+O acesso é feito só pelo domínio, em HTTPS. A porta 80 redireciona para HTTPS e o acesso direto pelo IP do servidor é recusado. Os certificados e as configurações do painel ficam em `/home/volumes/npm1`, que não entra nas cópias de segurança diárias.

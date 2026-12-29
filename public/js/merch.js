@@ -303,23 +303,58 @@
     renderCart();
   }
 
-  root.querySelectorAll("[data-product-id]").forEach((tile) => {
-    tile.addEventListener("click", () => addProduct(tile));
+  let activeCategory = "all";
+
+  function applyCategoryFilter() {
+    const tabs = Array.from(root.querySelectorAll("[data-category-filter]"));
+    if (!tabs.some((tab) => tab.dataset.categoryFilter === activeCategory)) {
+      activeCategory = "all";
+    }
+    tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.categoryFilter === activeCategory));
+
+    root.querySelectorAll("[data-product-id]").forEach((tile) => {
+      const shouldShow = activeCategory === "all" || String(tile.dataset.productCategory || "") === activeCategory;
+      tile.hidden = !shouldShow;
+      tile.style.display = shouldShow ? "" : "none";
+    });
+  }
+
+  // Listen on the root: live updates replace the tiles and the tabs.
+  root.addEventListener("click", (event) => {
+    const tile = event.target.closest("[data-product-id]");
+    if (tile) {
+      addProduct(tile);
+      return;
+    }
+
+    const tab = event.target.closest("[data-category-filter]");
+    if (tab) {
+      activeCategory = tab.dataset.categoryFilter;
+      applyCategoryFilter();
+    }
   });
 
-  root.querySelectorAll("[data-category-filter]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const category = button.dataset.categoryFilter;
-      root.querySelectorAll("[data-category-filter]").forEach((item) => item.classList.remove("active"));
-      button.classList.add("active");
+  // Another device changed products or stock: keep the cart, with current prices and stock.
+  root.addEventListener("live:products", () => {
+    applyCategoryFilter();
+    if (cart.size === 0) {
+      return;
+    }
 
-      root.querySelectorAll("[data-product-id]").forEach((tile) => {
-        const productCategory = String(tile.dataset.productCategory || "");
-        const shouldShow = category === "all" || productCategory === String(category);
-        tile.hidden = !shouldShow;
-        tile.style.display = shouldShow ? "" : "none";
-      });
+    let missingStock = false;
+    root.querySelectorAll("[data-product-id]").forEach((tile) => {
+      const item = cart.get(Number(tile.dataset.productId));
+      if (item) {
+        item.name = tile.dataset.productName;
+        item.price = Number(tile.dataset.productPrice);
+        item.stock = Number(tile.dataset.productStock);
+        missingStock = missingStock || item.quantity > item.stock;
+      }
     });
+    renderCart();
+    if (missingStock) {
+      showError(messages.quantityStockError);
+    }
   });
 
   clearButton.addEventListener("click", () => {
