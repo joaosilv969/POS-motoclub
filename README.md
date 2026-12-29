@@ -306,3 +306,9 @@ sudo gunzip -c /home/volumes/backups1/db-DATA.sql.gz | docker exec -i bar-mariad
 sudo tar -xzf /home/volumes/backups1/uploads-DATA.tar.gz -C /home/volumes/uploads1
 docker start bar-app1
 ```
+
+## Passeios
+
+Em **Clube > Passeios**, os administradores criam, editam e cancelam passeios. Qualquer utilizador da aplicação pode inscrever sócios ou convidados e marcar pagamentos e presenças. O pendura conta para a lotação. Os pagamentos dos passeios não entram no resumo de caixa.
+
+**Partilhar no WhatsApp** abre o WhatsApp com o anúncio já escrito, para escolher o grupo e enviar. As respostas ficam no WhatsApp e as inscrições são registadas à mão na aplicação.

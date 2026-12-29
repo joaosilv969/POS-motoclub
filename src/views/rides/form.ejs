@@ -1,0 +1,45 @@
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Passeios</p>
+    <h1><%= ride ? "Editar passeio" : "Novo passeio" %></h1>
+  </div>
+  <a class="button secondary" href="<%= ride ? `/rides/${ride.id}` : '/rides' %>">Voltar</a>
+</section>
+
+<form class="panel form-grid" method="post" action="<%= action %>">
+  <label>
+    Nome do passeio
+    <input name="title" required maxlength="120" value="<%= ride ? ride.title : '' %>" />
+  </label>
+  <label>
+    Data e hora
+    <input type="datetime-local" name="starts_at" required value="<%= ride ? ride.starts_at : '' %>" />
+  </label>
+  <label>
+    Ponto de encontro
+    <input name="meeting_point" required maxlength="190" value="<%= ride ? ride.meeting_point : '' %>" />
+  </label>
+  <label>
+    Destino (opcional)
+    <input name="destination" maxlength="190" value="<%= ride ? (ride.destination || '') : '' %>" />
+  </label>
+  <label>
+    Distância em km (opcional)
+    <input type="number" name="distance_km" min="1" step="1" value="<%= ride ? (ride.distance_km || '') : '' %>" />
+  </label>
+  <label>
+    Lotação em pessoas (vazio = sem limite)
+    <input type="number" name="capacity" min="1" step="1" value="<%= ride ? (ride.capacity || '') : '' %>" />
+  </label>
+  <label>
+    Preço por pessoa
+    <input type="number" name="price" min="0" step="0.01" value="<%= ride ? ride.price : 0 %>" />
+  </label>
+  <label class="wide">
+    Descrição (opcional)
+    <textarea class="email-body-input" name="description" maxlength="1000"><%= ride ? (ride.description || '') : '' %></textarea>
+  </label>
+  <div class="form-actions wide">
+    <button class="button primary" type="submit">Guardar</button>
+  </div>
+</form>

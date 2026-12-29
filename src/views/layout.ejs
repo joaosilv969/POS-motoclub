@@ -42,11 +42,12 @@
           <a class="<%= currentPath.startsWith('/tables') ? 'active' : '' %>" href="/tables">Contas individuais</a>
           <a class="<%= currentPath.startsWith('/my-sales') ? 'active' : '' %>" href="/my-sales">Minhas vendas</a>
           <a class="<%= currentPath.startsWith('/cash-summary') ? 'active' : '' %>" href="/cash-summary">Resumo caixa</a>
-          <details class="nav-group <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/reports/dues')) ? 'active' : '' %>" <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/reports/dues')) ? 'open' : '' %>>
+          <details class="nav-group <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/rides') || currentPath.startsWith('/reports/dues')) ? 'active' : '' %>" <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/rides') || currentPath.startsWith('/reports/dues')) ? 'open' : '' %>>
             <summary>Clube</summary>
             <div class="nav-sublist">
               <a class="<%= currentPath.startsWith('/members') ? 'active' : '' %>" href="/members">Sócios</a>
               <a class="<%= currentPath.startsWith('/dues') ? 'active' : '' %>" href="/dues">Cotas</a>
+              <a class="<%= currentPath.startsWith('/rides') ? 'active' : '' %>" href="/rides">Passeios</a>
               <% if (currentUser && currentUser.role === 'admin') { %>
                 <a class="<%= currentPath.startsWith('/reports/dues') ? 'active' : '' %>" href="/reports/dues">Relatório cotas</a>
               <% } %>

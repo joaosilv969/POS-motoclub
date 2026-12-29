@@ -29,6 +29,7 @@ const {
   preserveStockReportQuery,
   rowsToCsv,
 } = require("./services/report-utils");
+const { createRidesRouter } = require("./routes/rides");
 const { createProductImageUpload } = require("./uploads/product-images");
 const { createMemberFileUploads } = require("./uploads/member-files");
 const { PLACEHOLDERS: EMAIL_PLACEHOLDERS, createEmailService, isValidEmail } = require("./services/email");
@@ -4614,6 +4615,8 @@ app.get(
     });
   }),
 );
+
+app.use("/rides", createRidesRouter({ appName: () => brandConfig.appName(), pool }));
 
 app.use((req, res) => {
   if (!req.session.user) {

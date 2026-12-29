@@ -1,0 +1,35 @@
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Clube</p>
+    <h1>Passeios</h1>
+  </div>
+  <% if (currentUser.role === "admin") { %>
+    <a class="button primary" href="/rides/new">Novo passeio</a>
+  <% } %>
+</section>
+
+<% [["Próximos", upcoming, "Sem passeios marcados."], ["Anteriores", past, "Ainda não há passeios anteriores."]].forEach(([heading, rides, empty]) => { %>
+  <section class="panel">
+    <div class="panel-header"><h2><%= heading %></h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Passeio</th><th>Encontro</th><th>Lugares</th><th></th></tr></thead>
+        <tbody>
+          <% rides.forEach((ride) => { %>
+            <tr>
+              <td><%= formatRideDate(ride.starts_at) %></td>
+              <td>
+                <%= ride.title %>
+                <% if (ride.status === "cancelled") { %><span class="pill danger">Cancelado</span><% } %>
+              </td>
+              <td><%= ride.meeting_point %></td>
+              <td><%= ride.seats_taken %><%= ride.capacity ? ` / ${ride.capacity}` : "" %></td>
+              <td class="actions-cell"><a class="button secondary" href="/rides/<%= ride.id %>">Abrir</a></td>
+            </tr>
+          <% }) %>
+          <% if (rides.length === 0) { %><tr><td colspan="5"><%= empty %></td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+<% }) %>

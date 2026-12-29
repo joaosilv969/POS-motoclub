@@ -1,0 +1,112 @@
+<%
+  const isAdmin = currentUser.role === "admin";
+  const cancelled = ride.status === "cancelled";
+  const full = Boolean(ride.capacity) && Number(ride.seats_taken) >= ride.capacity;
+%>
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Passeios</p>
+    <h1><%= ride.title %> <% if (cancelled) { %><span class="pill danger">Cancelado</span><% } %></h1>
+    <p class="text-muted"><%= formatRideDate(ride.starts_at) %> · <%= ride.meeting_point %><%= ride.destination ? ` → ${ride.destination}` : "" %></p>
+  </div>
+  <div class="button-row">
+    <% if (isAdmin) { %><a class="button secondary" href="/rides/<%= ride.id %>/edit">Editar</a><% } %>
+    <a class="button secondary" href="/rides">Voltar</a>
+  </div>
+</section>
+
+<section class="two-column align-start">
+  <section class="panel">
+    <div class="panel-header"><h2>WhatsApp</h2></div>
+    <div class="email-preview"><%= message %></div>
+    <p class="field-hint">O WhatsApp abre com esta mensagem. Escolha o grupo e carregue em enviar.</p>
+    <a class="button primary" href="<%= whatsappUrl %>" target="_blank" rel="noopener noreferrer">Partilhar no WhatsApp</a>
+  </section>
+
+  <form class="panel form-stack" method="post" action="/rides/<%= ride.id %>/participants">
+    <div class="panel-header"><h2>Nova inscrição</h2></div>
+    <% if (cancelled || full) { %>
+      <p class="text-muted"><%= cancelled ? "O passeio foi cancelado." : "A lotação está esgotada." %></p>
+    <% } else { %>
+      <label>
+        Sócio
+        <select name="member_id">
+          <option value="">Convidado (escreva o nome abaixo)</option>
+          <% members.forEach((member) => { %>
+            <option value="<%= member.id %>"><%= member.name %> (<%= member.member_number %>)</option>
+          <% }) %>
+        </select>
+      </label>
+      <label>
+        Nome do convidado
+        <input name="guest_name" maxlength="120" />
+      </label>
+      <label class="toggle-field">
+        <input type="checkbox" name="passenger" value="1" />
+        Leva pendura (ocupa 2 lugares)
+      </label>
+      <button class="button primary" type="submit">Inscrever</button>
+    <% } %>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Inscritos</h2>
+    <span class="pill <%= full ? 'danger' : 'success' %>"><%= ride.seats_taken %><%= ride.capacity ? ` / ${ride.capacity}` : "" %> pessoas</span>
+  </div>
+  <% if (Number(ride.price) > 0) { %>
+    <p class="field-hint">"Pago" serve só para controlo do passeio. O valor não entra no resumo de caixa.</p>
+  <% } %>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Nome</th><th>Pessoas</th><% if (Number(ride.price) > 0) { %><th>Valor</th><th>Pagamento</th><% } %><th>Presença</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% participants.forEach((p) => { const action = `/rides/${ride.id}/participants/${p.id}`; %>
+          <tr>
+            <td><%= p.member_name || p.guest_name %> <span class="text-muted"><%= p.member_id ? `(${p.member_number})` : "(convidado)" %></span></td>
+            <td><%= p.seats %></td>
+            <% if (Number(ride.price) > 0) { %>
+              <td><%= money(ride.price * p.seats) %></td>
+              <td>
+                <form method="post" action="<%= action %>">
+                  <input type="hidden" name="action" value="paid" /><input type="hidden" name="value" value="<%= p.paid ? 0 : 1 %>" />
+                  <button class="button <%= p.paid ? 'primary' : 'ghost' %>" type="submit"><%= p.paid ? "Pago" : "Por pagar" %></button>
+                </form>
+              </td>
+            <% } %>
+            <td>
+              <form method="post" action="<%= action %>">
+                <input type="hidden" name="action" value="attended" /><input type="hidden" name="value" value="<%= p.attended ? 0 : 1 %>" />
+                <button class="button <%= p.attended ? 'primary' : 'ghost' %>" type="submit"><%= p.attended ? "Presente" : "Marcar presença" %></button>
+              </form>
+            </td>
+            <td class="actions-cell">
+              <form method="post" action="<%= action %>" data-confirm="Remover esta inscrição?">
+                <input type="hidden" name="action" value="remove" />
+                <button class="button danger" type="submit">Remover</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (participants.length === 0) { %><tr><td colspan="6">Ainda não há inscritos.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<% if (isAdmin) { %>
+  <div class="button-row">
+    <form method="post" action="/rides/<%= ride.id %>/status" data-confirm="<%= cancelled ? 'Reativar este passeio?' : 'Cancelar este passeio?' %>">
+      <input type="hidden" name="status" value="<%= cancelled ? 'scheduled' : 'cancelled' %>" />
+      <button class="button <%= cancelled ? 'secondary' : 'danger' %>" type="submit"><%= cancelled ? "Reativar passeio" : "Cancelar passeio" %></button>
+    </form>
+    <% if (participants.length === 0) { %>
+      <form method="post" action="/rides/<%= ride.id %>/delete" data-confirm="Apagar este passeio?">
+        <button class="button ghost" type="submit">Apagar</button>
+      </form>
+    <% } %>
+  </div>
+<% } %>
