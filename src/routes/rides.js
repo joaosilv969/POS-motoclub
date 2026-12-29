@@ -2,13 +2,13 @@ const express = require("express");
 const asyncRoute = require("../lib/async-route");
 const flash = require("../lib/flash");
 const { parseInteger } = require("../lib/parsing");
-const { formatRideDate, parseRide, whatsappLink, whatsappMessage } = require("../lib/rides");
+const { formatRideDate, meetingPointUrl, parseRide, routeUrl, whatsappLink, whatsappMessage } = require("../lib/rides");
 const { requireAdmin, requireAuth } = require("../middleware/auth");
 const { localNow } = require("../services/facebook");
 
 const RIDE_COLUMNS = `r.*, DATE_FORMAT(r.starts_at, '%Y-%m-%dT%H:%i') AS starts_at,
   (SELECT COALESCE(SUM(p.seats), 0) FROM ride_participants p WHERE p.ride_id = r.id) AS seats_taken`;
-const FIELDS = ["title", "starts_at", "meeting_point", "destination", "distance_km", "capacity", "price", "description"];
+const FIELDS = ["title", "starts_at", "meeting_point", "destination", "map_url", "distance_km", "capacity", "price", "description"];
 
 function createRidesRouter({ pool, appName }) {
   const router = express.Router();
@@ -89,6 +89,8 @@ function createRidesRouter({ pool, appName }) {
         participants,
         members,
         message,
+        meetingPointUrl: meetingPointUrl(ride),
+        routeUrl: routeUrl(ride),
         whatsappUrl: whatsappLink(message),
         formatRideDate,
       });

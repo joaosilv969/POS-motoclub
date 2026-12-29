@@ -18,10 +18,16 @@
   <label>
     Ponto de encontro
     <input name="meeting_point" required maxlength="190" value="<%= ride ? ride.meeting_point : '' %>" />
+    <span class="field-hint">Escreva a morada ou o nome e a localidade, para o Google Maps encontrar o sítio certo.</span>
   </label>
   <label>
     Destino (opcional)
     <input name="destination" maxlength="190" value="<%= ride ? (ride.destination || '') : '' %>" />
+  </label>
+  <label class="wide">
+    Rota do Google Maps (opcional)
+    <input type="url" name="map_url" maxlength="1000" placeholder="https://maps.app.goo.gl/..." value="<%= ride ? (ride.map_url || '') : '' %>" />
+    <span class="field-hint">Desenhe a rota com paragens no Google Maps e cole aqui o link de partilha. Se deixar vazio, a rota vai do ponto de encontro ao destino.</span>
   </label>
   <label>
     Distância em km (opcional)

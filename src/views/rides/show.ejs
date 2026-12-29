@@ -8,6 +8,12 @@
     <p class="eyebrow">Passeios</p>
     <h1><%= ride.title %> <% if (cancelled) { %><span class="pill danger">Cancelado</span><% } %></h1>
     <p class="text-muted"><%= formatRideDate(ride.starts_at) %> · <%= ride.meeting_point %><%= ride.destination ? ` → ${ride.destination}` : "" %></p>
+    <div class="button-row">
+      <a class="button secondary" href="<%= meetingPointUrl %>" target="_blank" rel="noopener noreferrer">Ponto de encontro no mapa</a>
+      <% if (routeUrl) { %>
+        <a class="button secondary" href="<%= routeUrl %>" target="_blank" rel="noopener noreferrer">Ver rota</a>
+      <% } %>
+    </div>
   </div>
   <div class="button-row">
     <% if (isAdmin) { %><a class="button secondary" href="/rides/<%= ride.id %>/edit">Editar</a><% } %>

@@ -311,4 +311,6 @@ docker start bar-app1
 
 Em **Clube > Passeios**, os administradores criam, editam e cancelam passeios. Qualquer utilizador da aplicação pode inscrever sócios ou convidados e marcar pagamentos e presenças. O pendura conta para a lotação. Os pagamentos dos passeios não entram no resumo de caixa.
 
+A página do passeio e a mensagem incluem links do Google Maps para o ponto de encontro e para a rota. Não é precisa chave de API. Para uma rota com paragens, cole no formulário o link de partilha do Google Maps.
+
 **Partilhar no WhatsApp** abre o WhatsApp com o anúncio já escrito, para escolher o grupo e enviar. As respostas ficam no WhatsApp e as inscrições são registadas à mão na aplicação.
