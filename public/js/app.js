@@ -50,6 +50,30 @@ document.querySelectorAll("[data-multi-image-preview]").forEach((input) => {
   });
 });
 
+document.querySelectorAll("[data-member-photo]").forEach((field) => {
+  const preview = field.querySelector("[data-member-photo-preview]");
+  const inputs = Array.from(field.querySelectorAll("[data-member-photo-input]"));
+
+  inputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      if (!file) {
+        return;
+      }
+      // Only one photo is kept: clear the other picker.
+      inputs.filter((other) => other !== input).forEach((other) => {
+        other.value = "";
+      });
+      const image = document.createElement("img");
+      image.src = URL.createObjectURL(file);
+      image.alt = file.name;
+      image.onload = () => URL.revokeObjectURL(image.src);
+      preview.textContent = "";
+      preview.appendChild(image);
+    });
+  });
+});
+
 document.querySelectorAll("[data-print]").forEach((button) => {
   button.addEventListener("click", () => window.print());
 });

@@ -6,7 +6,7 @@
 
   const locale = root.dataset.locale || document.documentElement.lang || "pt-PT";
   const messages = {
-    updateTableError: root.dataset.updateTableError || "Não foi possível atualizar a mesa.",
+    updateTableError: root.dataset.updateTableError || "Não foi possível atualizar a conta.",
     cashTotalError: root.dataset.cashTotalError || "Valor recebido insuficiente para o total da conta.",
   };
   const orderId = root.dataset.orderId;
@@ -202,7 +202,7 @@
       const result = await postJson(`/tables/orders/${orderId}/close`, payload);
       window.location.href = result.redirect;
     } catch (error) {
-      console.error("Erro ao fechar mesa:", error);
+      console.error("Erro ao fechar conta:", error);
       showError(error.message);
       closeButton.disabled = false;
     }

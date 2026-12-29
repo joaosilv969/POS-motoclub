@@ -7,6 +7,36 @@
 </section>
 
 <form class="panel form-grid" method="post" action="<%= action %>" enctype="multipart/form-data">
+  <div class="wide member-photo-field" data-member-photo>
+    <div class="member-photo-preview" data-member-photo-preview>
+      <% if (member && member.photo_file) { %>
+        <img src="/uploads/<%= member.photo_file %>" alt="Fotografia de <%= member.name %>" />
+      <% } else { %>
+        <span class="member-photo-empty">Sem fotografia</span>
+      <% } %>
+    </div>
+    <div class="member-photo-actions">
+      <p class="field-label">Fotografia do sócio</p>
+      <div class="button-row">
+        <label class="button secondary file-button">
+          Tirar fotografia
+          <input type="file" name="photo" accept="image/*" capture="user" data-member-photo-input />
+        </label>
+        <label class="button ghost file-button">
+          Escolher ficheiro
+          <input type="file" name="photo" accept="image/png, image/jpeg, image/webp" data-member-photo-input />
+        </label>
+      </div>
+      <% if (member && member.photo_file) { %>
+        <label class="toggle-field">
+          <input type="checkbox" name="remove_photo" value="1" />
+          Remover fotografia
+        </label>
+      <% } %>
+      <p class="field-hint">jpg, png ou webp, máx. 5 MB. "Tirar fotografia" abre a câmara em tablets e telemóveis.</p>
+    </div>
+  </div>
+
   <label>
     Nº Sócio
     <input name="member_number" required maxlength="80" value="<%= member ? member.member_number : '' %>" />
@@ -25,6 +55,11 @@
   <label>
     Data de nascimento
     <input type="date" name="birth_date" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>" value="<%= member ? toIsoDate(member.birth_date) : '' %>" />
+  </label>
+
+  <label class="toggle-field wide">
+    <input type="checkbox" name="facebook_consent" value="1" <%= member && member.facebook_consent ? "checked" : "" %> />
+    O sócio autoriza publicar o seu aniversário (nome e fotografia) no Facebook do clube
   </label>
 
   <% if (!member) { %>
@@ -65,7 +100,7 @@
     <% } %>
 
     <label>
-      <%= images && images.length > 0 ? "Adicionar imagens" : "Imagens" %>
+      <%= images && images.length > 0 ? "Adicionar outras imagens" : "Outras imagens (documentos, etc.)" %>
       <input type="file" name="images" multiple accept="image/png, image/jpeg, image/webp" data-multi-image-preview="member-image-preview" />
     </label>
     <p class="field-hint">Até <%= maxImages %> imagens por envio (jpg, png ou webp, máx. 5 MB cada).</p>

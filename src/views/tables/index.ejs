@@ -1,7 +1,7 @@
 <section class="page-header">
   <div>
-    <p class="eyebrow">Sala</p>
-    <h1>Mesas</h1>
+    <p class="eyebrow">Bar</p>
+    <h1>Contas individuais</h1>
   </div>
   <a class="button primary" href="/pos">Venda ao balcão</a>
 </section>
@@ -9,35 +9,26 @@
 <% if (currentUser) { %>
   <section class="panel">
     <div class="panel-header">
-      <h2>Nova mesa</h2>
+      <h2>Nova conta</h2>
     </div>
     <form class="inline-form" method="post" action="/tables">
       <label>
         Nome
-        <input name="name" placeholder="Mesa 9" required />
+        <input name="name" maxlength="80" placeholder="Ex.: João Silva" required />
       </label>
-      <label>
-        Zona
-        <input name="location" placeholder="Sala, esplanada, balcão" />
-      </label>
-      <label>
-        Lugares
-        <input type="number" name="capacity" min="1" step="1" value="4" />
-      </label>
-      <button class="button primary" type="submit">Criar mesa</button>
+      <button class="button primary" type="submit">Criar conta</button>
     </form>
   </section>
 <% } %>
 
 <section class="tables-grid">
   <% tables.forEach((table) => { %>
-    <article class="table-card <%= table.order_id ? 'occupied' : '' %> <%= table.active ? '' : 'inactive' %>">
+    <article class="table-card <%= table.order_id ? 'occupied' : '' %>">
       <div class="table-card-main">
-        <span class="<%= table.order_id ? 'pill danger' : table.active ? 'pill success' : 'pill muted' %>">
-          <%= table.order_id ? "Ocupada" : table.active ? "Livre" : "Inativa" %>
+        <span class="<%= table.order_id ? 'pill danger' : 'pill success' %>">
+          <%= table.order_id ? "Aberta" : "Fechada" %>
         </span>
         <h2><%= table.name %></h2>
-        <p><%= table.location || "Sem zona" %> · <%= table.capacity %> lugares</p>
       </div>
 
       <% if (table.order_id) { %>
@@ -47,7 +38,7 @@
           <small><%= table.items_count %> itens · <%= table.user_name %></small>
         </div>
         <div class="table-card-actions">
-          <a class="button primary full" href="/tables/<%= table.id %>">Abrir conta</a>
+          <a class="button primary full" href="/tables/<%= table.id %>">Ver conta</a>
           <% if (Number(table.items_count) > 0) { %>
             <button
               class="button close-table full"
@@ -56,30 +47,30 @@
               data-order-id="<%= table.order_id %>"
               data-table-name="<%= table.name %>"
               data-total="<%= table.total_amount %>"
-            >Fechar mesa</button>
+              data-items="<%= JSON.stringify(table.items) %>"
+            >Fechar conta</button>
           <% } else { %>
-            <form method="post" action="/tables/orders/<%= table.order_id %>/cancel" data-confirm="Fechar esta mesa? Não tem produtos, por isso fica livre sem gerar venda.">
-              <button class="button close-table full" type="submit">Fechar mesa</button>
+            <form method="post" action="/tables/orders/<%= table.order_id %>/cancel" data-confirm="Fechar esta conta? Não tem produtos, por isso fecha sem gerar venda.">
+              <button class="button close-table full" type="submit">Fechar conta</button>
             </form>
           <% } %>
         </div>
-      <% } else if (table.active) { %>
+      <% } else { %>
         <form method="post" action="/tables/<%= table.id %>/open">
-          <button class="button primary full" type="submit">Abrir mesa</button>
+          <button class="button primary full" type="submit">Abrir conta</button>
         </form>
       <% } %>
 
       <% if (currentUser) { %>
         <form class="table-admin-form" method="post" action="/tables/<%= table.id %>">
-          <input name="name" value="<%= table.name %>" required />
-          <input name="location" value="<%= table.location || '' %>" placeholder="Zona" />
-          <input type="number" name="capacity" min="1" step="1" value="<%= table.capacity %>" />
-          <label class="toggle-field compact">
-            <input type="checkbox" name="active" <%= table.active ? "checked" : "" %> />
-            Ativa
-          </label>
-          <button class="button secondary full" type="submit">Guardar mesa</button>
+          <input name="name" maxlength="80" value="<%= table.name %>" required />
+          <button class="button secondary full" type="submit">Guardar</button>
         </form>
+        <% if (!table.order_id) { %>
+          <form method="post" action="/tables/<%= table.id %>/delete" data-confirm="Apagar a conta <%= table.name %>? O histórico de vendas mantém-se.">
+            <button class="button danger full" type="submit">Apagar conta</button>
+          </form>
+        <% } %>
       <% } %>
     </article>
   <% }) %>
@@ -89,10 +80,18 @@
   <form method="dialog" class="quick-close-form" data-quick-close-form>
     <div class="quick-close-header">
       <div>
-        <p class="eyebrow">Fechar mesa</p>
+        <p class="eyebrow">Fechar conta</p>
         <h2 data-quick-close-title></h2>
       </div>
       <button class="button ghost" type="button" data-quick-close-cancel aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="quick-close-items">
+      <p class="field-label">Consumo</p>
+      <table>
+        <thead><tr><th>Produto</th><th class="num">Qtd.</th><th class="num">Valor</th></tr></thead>
+        <tbody data-quick-close-items></tbody>
+      </table>
     </div>
 
     <div class="cart-total">

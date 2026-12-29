@@ -267,3 +267,22 @@ When contributing, try to keep the focus on:
 ## Project Summary
 
 Bar POS Community is more than just a POS. It is community management software for bar sales, stock, members, dues, and merchandising, built for small teams that need a practical, simple, and collaborative solution.
+
+## Aniversários no Facebook
+
+Em **Configuração > Facebook** (só administradores) a aplicação publica os parabéns dos sócios na página do clube. A API do Facebook só permite publicar em **páginas**, não em perfis pessoais.
+
+1. Em <https://developers.facebook.com>, crie uma aplicação com uma conta que administre a página.
+2. No Graph API Explorer, gere um token de utilizador com `pages_show_list`, `pages_read_engagement` e `pages_manage_posts`.
+3. Troque-o por um token de longa duração. Faça-o no servidor, porque o pedido usa o segredo da aplicação:
+   `GET https://graph.facebook.com/v27.0/oauth/access_token?grant_type=fb_exchange_token&client_id=APP_ID&client_secret=APP_SECRET&fb_exchange_token=TOKEN`
+4. Com esse novo token, peça `GET https://graph.facebook.com/v27.0/me/accounts`. Copie o `id` e o `access_token` da página.
+5. Guarde-os em **Ligação à página**, carregue em **Testar ligação** e ative a publicação automática.
+6. Na ficha de cada sócio que tenha dado autorização, assinale a opção do Facebook. Vem desligada por defeito.
+
+Funcionamento:
+
+- A verificação corre de 5 em 5 minutos, a partir da hora escolhida (fuso `Europe/Lisbon`, alterável com `APP_TIMEZONE`).
+- Cada sócio é publicado no máximo uma vez por ano. Quem nasceu a 29 de fevereiro é publicado a 28 nos anos comuns.
+- Se o Facebook recusar, há até 3 tentativas automáticas. Se não houver resposta, fica "Por confirmar" e só se repete manualmente, para evitar duplicados.
+- Se a aplicação estiver desligada durante todo o dia, esse aniversário não é publicado mais tarde.

@@ -24,6 +24,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-bar_password}
       UPLOAD_DIR: /app1/uploads
       ADMIN_CANCEL_PIN: ${ADMIN_CANCEL_PIN:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Lisbon}
       # Optional SMTP defaults (can also be set in Configuração > Email)
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

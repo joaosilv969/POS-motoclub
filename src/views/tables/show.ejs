@@ -1,10 +1,10 @@
 <section class="pos-header">
   <div>
-    <p class="eyebrow"><%= table.location || "Mesa" %></p>
+    <p class="eyebrow">Conta individual</p>
     <h1><%= table.name %></h1>
   </div>
   <div class="button-row">
-    <a class="button secondary" href="/tables">Ver mesas</a>
+    <a class="button secondary" href="/tables">Ver contas</a>
   </div>
 </section>
 
@@ -15,7 +15,7 @@
   data-order-id="<%= order.id %>"
   data-total="<%= total %>"
   data-cash-method-id="<%= cashMethodId || '' %>"
-  data-update-table-error="<%= t('Não foi possível atualizar a mesa.') %>"
+  data-update-table-error="<%= t('Não foi possível atualizar a conta.') %>"
   data-cash-total-error="<%= t('Valor recebido insuficiente para o total da conta.') %>"
 >
   <div class="pos-products">
@@ -128,10 +128,10 @@
       </div>
       <p class="form-error" data-table-error hidden></p>
       <button class="button primary full large" type="button" data-close-table <%= items.length === 0 ? "disabled" : "" %>>
-        Fechar mesa e pagar
+        Fechar conta e pagar
       </button>
-      <form method="post" action="/tables/orders/<%= order.id %>/cancel" data-confirm="Cancelar esta mesa? A conta aberta será fechada sem venda.">
-        <button class="button danger full" type="submit">Cancelar mesa</button>
+      <form method="post" action="/tables/orders/<%= order.id %>/cancel" data-confirm="Cancelar esta conta? Será fechada sem venda.">
+        <button class="button danger full" type="submit">Cancelar conta</button>
       </form>
     </div>
   </aside>

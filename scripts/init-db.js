@@ -147,6 +147,12 @@ async function seedPaymentMethods(connection) {
 }
 
 async function seedTables(connection) {
+  // Only seed a fresh install: renamed or deleted accounts must not come back on restart.
+  const [[{ total }]] = await connection.execute("SELECT COUNT(*) AS total FROM bar_tables");
+  if (total > 0) {
+    return;
+  }
+
   const tables = [
     ["Mesa 1", "Sala", 4],
     ["Mesa 2", "Sala", 4],

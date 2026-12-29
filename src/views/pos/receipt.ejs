@@ -5,7 +5,11 @@
   </div>
   <div class="button-row">
     <button class="button secondary" type="button" data-print>Imprimir</button>
-    <a class="button primary" href="/pos">Nova venda</a>
+    <% if (sale.table_id) { %>
+      <a class="button primary" href="/tables">Contas individuais</a>
+    <% } else { %>
+      <a class="button primary" href="/pos">Nova venda</a>
+    <% } %>
   </div>
 </section>
 
@@ -18,7 +22,7 @@
   <dl class="receipt-meta">
     <% if (sale.table_name) { %>
       <div>
-        <dt>Mesa</dt>
+        <dt>Conta</dt>
         <dd><%= sale.table_name %></dd>
       </div>
     <% } %>

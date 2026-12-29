@@ -88,7 +88,14 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
     };
   }
 
-  const uploadMemberImages = wrap(memberImageUpload.array("images", MAX_MEMBER_IMAGES), "/members");
+  // "photo" comes from two inputs (camera / file picker), so up to 2 files; the last one wins.
+  const uploadMemberImages = wrap(
+    memberImageUpload.fields([
+      { name: "photo", maxCount: 2 },
+      { name: "images", maxCount: MAX_MEMBER_IMAGES },
+    ]),
+    "/members",
+  );
   const uploadEmailAttachments = wrap(attachmentUpload.array("attachments", 5), "/settings/email");
 
   function deleteFile(dir, fileName) {
@@ -98,9 +105,39 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
     fs.unlink(path.join(dir, path.basename(fileName)), () => {});
   }
 
+  function uploadedFiles(req, field) {
+    const files = req.files || {};
+    if (Array.isArray(files)) {
+      return field ? [] : files;
+    }
+    if (field) {
+      return files[field] || [];
+    }
+    return Object.values(files).flat();
+  }
+
   function discardUploadedFiles(req) {
-    for (const file of req.files || []) {
+    for (const file of uploadedFiles(req)) {
       fs.unlink(file.path, () => {});
+    }
+  }
+
+  // Stores the new photo (if any) and removes the previous file. Returns the stored file name.
+  async function saveMemberPhoto(memberId, req, { remove = false } = {}) {
+    const candidates = uploadedFiles(req, "photo");
+    const newPhoto = candidates[candidates.length - 1] || null;
+    for (const extra of candidates.slice(0, -1)) {
+      fs.unlink(extra.path, () => {});
+    }
+
+    if (!newPhoto && !remove) {
+      return;
+    }
+
+    const [[current]] = await pool.execute("SELECT photo_file FROM members WHERE id = ?", [memberId]);
+    await pool.execute("UPDATE members SET photo_file = ? WHERE id = ?", [newPhoto ? newPhoto.filename : null, memberId]);
+    if (current && current.photo_file) {
+      deleteFile(uploadDir, current.photo_file);
     }
   }
 
@@ -155,6 +192,8 @@ function createMemberFileUploads({ uploadDir, attachmentsDir, pool, flash }) {
   return {
     MAX_MEMBER_IMAGES,
     discardUploadedFiles,
+    saveMemberPhoto,
+    uploadedFiles,
     removeEmailAttachment,
     removeMemberImages,
     saveEmailAttachments,

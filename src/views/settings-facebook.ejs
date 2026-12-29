@@ -1,0 +1,161 @@
+<%
+  const statusLabels = {
+    published: ["Publicado", "success"],
+    failed: ["Falhou", "danger"],
+    uncertain: ["Por confirmar", "danger"],
+    publishing: ["A publicar", "muted"],
+  };
+%>
+<section class="page-header">
+  <div>
+    <p class="eyebrow">Configuração</p>
+    <h1>Facebook</h1>
+  </div>
+  <a class="button secondary" href="/settings">Voltar</a>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Publicações de aniversário</h2>
+    <span class="<%= settings.birthday_enabled && configured ? 'pill success' : 'pill muted' %>"><%= settings.birthday_enabled && configured ? "Ativo" : "Inativo" %></span>
+  </div>
+
+  <form class="form-stack" method="post" action="/settings/facebook/birthday">
+    <label class="toggle-field">
+      <input type="checkbox" name="birthday_enabled" value="1" <%= settings.birthday_enabled ? "checked" : "" %> />
+      Publicar automaticamente no dia de aniversário
+    </label>
+    <p class="field-hint">Só são publicados sócios ativos cuja ficha tenha a autorização para o Facebook assinalada.</p>
+
+    <label>
+      Publicar a partir das
+      <select name="birthday_hour">
+        <% for (let hour = 0; hour < 24; hour += 1) { %>
+          <option value="<%= hour %>" <%= hour === settings.birthday_hour ? "selected" : "" %>><%= String(hour).padStart(2, "0") %>:00</option>
+        <% } %>
+      </select>
+    </label>
+
+    <label class="toggle-field">
+      <input type="checkbox" name="birthday_include_photo" value="1" <%= settings.birthday_include_photo ? "checked" : "" %> />
+      Incluir a fotografia do sócio
+    </label>
+    <p class="field-hint">O Facebook só aceita jpg ou png até 4 MB. Nos outros casos é publicado apenas o texto.</p>
+
+    <label>
+      Mensagem
+      <textarea class="email-body-input" name="birthday_message" maxlength="5000" required><%= settings.birthday_message %></textarea>
+    </label>
+
+    <div>
+      <p class="field-label">Campos disponíveis</p>
+      <ul class="placeholder-list">
+        <% placeholders.forEach((item) => { %>
+          <li><code>{{<%= item.key %>}}</code> <span class="text-muted"><%= item.description %></span></li>
+        <% }) %>
+      </ul>
+    </div>
+
+    <button class="button primary" type="submit">Guardar publicação</button>
+  </form>
+
+  <hr />
+
+  <p class="field-label">Pré-visualização (sócio de exemplo)</p>
+  <div class="email-preview"><%= preview %></div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Próximos aniversários (30 dias)</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Dia</th><th>Sócio</th><th>Autorização</th><th></th></tr></thead>
+      <tbody>
+        <% birthdays.forEach((member) => { %>
+          <tr>
+            <td><%= member.days_until === 0 ? "Hoje" : member.birth_iso.slice(5).split("-").reverse().join("/") %></td>
+            <td><a href="/members/<%= member.id %>/edit"><%= member.name %></a></td>
+            <td><span class="<%= member.facebook_consent ? 'pill success' : 'pill muted' %>"><%= member.facebook_consent ? "Sim" : "Não" %></span></td>
+            <td class="actions-cell">
+              <% if (member.days_until === 0 && member.post_status === "published") { %>
+                <span class="pill success">Publicado</span>
+              <% } else if (member.days_until === 0 && member.facebook_consent) { %>
+                <form method="post" action="/settings/facebook/birthday/<%= member.id %>/publish" data-confirm="<%= ['uncertain', 'publishing'].includes(member.post_status) ? 'Esta publicação pode já estar na página. Verifique primeiro no Facebook. Publicar novamente?' : 'Publicar agora na página do Facebook?' %>">
+                  <button class="button secondary" type="submit" <%= configured ? "" : "disabled" %>>Publicar agora</button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (birthdays.length === 0) { %>
+          <tr><td colspan="4">Sem aniversários nos próximos 30 dias.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Últimas publicações</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Data</th><th>Sócio</th><th>Estado</th><th>Detalhe</th></tr></thead>
+      <tbody>
+        <% posts.forEach((post) => { const [label, tone] = statusLabels[post.status] || [post.status, "muted"]; %>
+          <tr>
+            <td><%= formatDateTime(post.updated_at) %></td>
+            <td><%= post.name %></td>
+            <td><span class="pill <%= tone %>"><%= label %></span></td>
+            <td>
+              <% if (post.facebook_post_id) { %>
+                <a href="https://www.facebook.com/<%= post.facebook_post_id %>" target="_blank" rel="noopener">Ver no Facebook</a>
+              <% } else { %>
+                <%= post.error_message || "" %>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (posts.length === 0) { %>
+          <tr><td colspan="4">Ainda não há publicações.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Ligação à página</h2>
+    <span class="<%= configured ? 'pill success' : 'pill muted' %>"><%= configured ? "Configurado" : "Não configurado" %></span>
+  </div>
+
+  <form class="form-stack" method="post" action="/settings/facebook/page">
+    <label>
+      ID da página
+      <input name="page_id" inputmode="numeric" pattern="[0-9]+" maxlength="40" autocomplete="off" value="<%= settings.page_id %>" />
+    </label>
+    <label>
+      Token de acesso da página
+      <input type="password" name="page_access_token" autocomplete="new-password" placeholder="<%= hasToken ? 'Guardado (deixe vazio para manter)' : '' %>" />
+    </label>
+    <p class="field-hint">Use um token da página de longa duração. Os passos para o obter estão no README.</p>
+    <% if (hasToken) { %>
+      <label class="toggle-field">
+        <input type="checkbox" name="clear_token" value="1" />
+        Apagar token guardado
+      </label>
+    <% } %>
+    <button class="button primary" type="submit">Guardar ligação</button>
+  </form>
+
+  <hr />
+
+  <form method="post" action="/settings/facebook/test">
+    <button class="button secondary" type="submit" <%= configured ? "" : "disabled" %>>Testar ligação</button>
+  </form>
+  <p class="field-hint">O teste confirma o token e a página, sem publicar nada.</p>
+</section>

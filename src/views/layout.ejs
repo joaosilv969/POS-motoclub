@@ -39,7 +39,7 @@
             <a class="<%= currentPath === '/home' ? 'active' : '' %>" href="/home">Início</a>
           <% } %>
           <a class="<%= currentPath.startsWith('/pos') ? 'active' : '' %>" href="/pos">Ponto de venda</a>
-          <a class="<%= currentPath.startsWith('/tables') ? 'active' : '' %>" href="/tables">Mesas</a>
+          <a class="<%= currentPath.startsWith('/tables') ? 'active' : '' %>" href="/tables">Contas individuais</a>
           <a class="<%= currentPath.startsWith('/my-sales') ? 'active' : '' %>" href="/my-sales">Minhas vendas</a>
           <a class="<%= currentPath.startsWith('/cash-summary') ? 'active' : '' %>" href="/cash-summary">Resumo caixa</a>
           <details class="nav-group <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/reports/dues')) ? 'active' : '' %>" <%= (currentPath.startsWith('/members') || currentPath.startsWith('/dues') || currentPath.startsWith('/reports/dues')) ? 'open' : '' %>>

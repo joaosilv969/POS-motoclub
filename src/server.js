@@ -32,6 +32,7 @@ const {
 const { createProductImageUpload } = require("./uploads/product-images");
 const { createMemberFileUploads } = require("./uploads/member-files");
 const { PLACEHOLDERS: EMAIL_PLACEHOLDERS, createEmailService, isValidEmail } = require("./services/email");
+const { PLACEHOLDERS: FACEBOOK_PLACEHOLDERS, createFacebookService } = require("./services/facebook");
 
 const app = express();
 const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads");
@@ -291,6 +292,8 @@ const emailAttachmentsDir = path.join(uploadDir, "email-attachments");
 const {
   MAX_MEMBER_IMAGES,
   discardUploadedFiles,
+  saveMemberPhoto,
+  uploadedFiles,
   removeEmailAttachment,
   removeMemberImages,
   saveEmailAttachments,
@@ -308,6 +311,12 @@ const emailService = createEmailService({
   appName: () => brandConfig.appName(),
   attachmentsDir: emailAttachmentsDir,
   pool,
+});
+
+const facebookService = createFacebookService({
+  appName: () => brandConfig.appName(),
+  pool,
+  uploadDir,
 });
 
 function welcomeEmailFlashSuffix(result) {
@@ -1077,6 +1086,110 @@ app.post(
     return res.redirect("/settings/email");
   }),
 );
+app.get(
+  "/settings/facebook",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const settings = await facebookService.getSettings();
+    res.render("settings-facebook", {
+      title: "Configuração do Facebook",
+      settings,
+      hasToken: Boolean(settings.page_access_token),
+      configured: facebookService.isConfigured(settings),
+      placeholders: FACEBOOK_PLACEHOLDERS,
+      preview: facebookService.preview(settings),
+      birthdays: await facebookService.upcomingBirthdays(),
+      posts: await facebookService.recentPosts(),
+    });
+  }),
+);
+
+app.post(
+  "/settings/facebook/page",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const pageId = String(req.body.page_id || "").trim();
+    const token = String(req.body.page_access_token || "").trim();
+
+    if (pageId && !/^\d{1,40}$/.test(pageId)) {
+      flash(req, "error", "O ID da página só pode ter algarismos.");
+      return res.redirect("/settings/facebook");
+    }
+
+    const patch = { page_id: pageId || null };
+    // Keep the stored token unless a new one is typed or removal is requested.
+    if (req.body.clear_token) {
+      patch.page_access_token = null;
+    } else if (token) {
+      patch.page_access_token = token;
+    }
+
+    await facebookService.saveSettings(patch);
+    flash(req, "success", "Ligação ao Facebook atualizada.");
+    return res.redirect("/settings/facebook");
+  }),
+);
+
+app.post(
+  "/settings/facebook/birthday",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const message = String(req.body.birthday_message || "").replace(/\r\n/g, "\n").trim();
+    const hour = parseInteger(req.body.birthday_hour, 9);
+
+    if (!message || message.length > 5000) {
+      flash(req, "error", "Indique a mensagem de aniversário (máx. 5000 caracteres).");
+      return res.redirect("/settings/facebook");
+    }
+
+    if (hour < 0 || hour > 23) {
+      flash(req, "error", "Indique uma hora válida.");
+      return res.redirect("/settings/facebook");
+    }
+
+    await facebookService.saveSettings({
+      birthday_enabled: req.body.birthday_enabled ? 1 : 0,
+      birthday_hour: hour,
+      birthday_include_photo: req.body.birthday_include_photo ? 1 : 0,
+      birthday_message: message,
+    });
+    flash(req, "success", "Publicação de aniversário atualizada.");
+    return res.redirect("/settings/facebook");
+  }),
+);
+
+app.post(
+  "/settings/facebook/test",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    try {
+      const pageName = await facebookService.testConnection();
+      flash(req, "success", `Ligação válida à página "${pageName}".`);
+    } catch (error) {
+      flash(req, "error", `Falha na ligação ao Facebook: ${error.message}`);
+    }
+    return res.redirect("/settings/facebook");
+  }),
+);
+
+app.post(
+  "/settings/facebook/birthday/:memberId/publish",
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const result = await facebookService.publishMember(parseInteger(req.params.memberId));
+    const messages = {
+      published: "Aniversário publicado no Facebook.",
+      skipped: "Este aniversário já foi publicado ou está a ser publicado.",
+      "not-configured": "Configure primeiro a ligação à página do Facebook.",
+      "not-eligible": "O sócio não faz anos hoje, está inativo ou não autorizou a publicação.",
+      failed: `O Facebook recusou a publicação: ${result.message}`,
+      uncertain: `Sem confirmação do Facebook (${result.message}). Verifique a página antes de repetir.`,
+    };
+    flash(req, result.status === "published" ? "success" : "error", messages[result.status]);
+    return res.redirect("/settings/facebook");
+  }),
+);
+
 
 app.get(
   "/dashboard",
@@ -1738,7 +1851,6 @@ app.get(
   "/tables",
   requireAuth,
   asyncRoute(async (req, res) => {
-    const adminFilter = req.session.user.role === "admin" ? "" : "WHERE bt.active = 1";
     const [tables] = await pool.execute(
       `SELECT bt.*, open_orders.id AS order_id, open_orders.opened_at, open_orders.user_name,
               COALESCE(order_totals.total_amount, 0) AS total_amount,
@@ -1755,14 +1867,35 @@ app.get(
         FROM table_order_items
         GROUP BY table_order_id
        ) order_totals ON order_totals.table_order_id = open_orders.id
-       ${adminFilter}
-       ORDER BY bt.active DESC, bt.name ASC`,
+       WHERE bt.deleted_at IS NULL
+       ORDER BY bt.name ASC`,
     );
+
+    // Items of every open account, so the close dialog can show what was consumed.
+    const [openItems] = await pool.execute(
+      `SELECT toi.table_order_id, toi.product_name, SUM(toi.quantity) AS quantity, toi.unit_price,
+              SUM(toi.quantity * toi.unit_price) AS line_total
+       FROM table_order_items toi
+       INNER JOIN table_orders o ON o.id = toi.table_order_id AND o.status = 'open'
+       GROUP BY toi.table_order_id, toi.product_name, toi.unit_price
+       ORDER BY toi.table_order_id, MIN(toi.id)`,
+    );
+    const itemsByOrder = {};
+    for (const item of openItems) {
+      (itemsByOrder[item.table_order_id] ||= []).push({
+        name: item.product_name,
+        quantity: Number(item.quantity),
+        total: Number(item.line_total),
+      });
+    }
+    for (const table of tables) {
+      table.items = table.order_id ? itemsByOrder[table.order_id] || [] : [];
+    }
 
     const activePaymentMethods = await paymentMethods.getActivePaymentMethods();
     const cashMethodId = await paymentMethods.getCashPaymentMethodId();
 
-    res.render("tables/index", { title: "Mesas", tables, paymentMethods: activePaymentMethods, cashMethodId });
+    res.render("tables/index", { title: "Contas individuais", tables, paymentMethods: activePaymentMethods, cashMethodId });
   }),
 );
 
@@ -1775,7 +1908,13 @@ app.post(
     const capacity = Math.max(1, parseInteger(req.body.capacity, 4));
 
     if (!name) {
-      flash(req, "error", "Indique o nome da mesa.");
+      flash(req, "error", "Indique o nome da conta.");
+      return res.redirect("/tables");
+    }
+
+    const [[duplicate]] = await pool.execute("SELECT id FROM bar_tables WHERE name = ? AND deleted_at IS NULL LIMIT 1", [name]);
+    if (duplicate) {
+      flash(req, "error", "Já existe uma conta com este nome.");
       return res.redirect("/tables");
     }
 
@@ -1784,7 +1923,7 @@ app.post(
       location,
       capacity,
     ]);
-    flash(req, "success", "Mesa criada.");
+    flash(req, "success", "Conta criada.");
     return res.redirect("/tables");
   }),
 );
@@ -1795,32 +1934,62 @@ app.post(
   asyncRoute(async (req, res) => {
     const tableId = parseInteger(req.params.id);
     const name = String(req.body.name || "").trim();
-    const location = String(req.body.location || "").trim();
-    const capacity = Math.max(1, parseInteger(req.body.capacity, 4));
-    const active = req.body.active ? 1 : 0;
+    // Zone/seats are no longer shown in the form: keep stored values when not sent.
+    const location = req.body.location === undefined ? null : String(req.body.location).trim();
+    const capacity = req.body.capacity === undefined ? null : Math.max(1, parseInteger(req.body.capacity, 4));
 
     if (!name) {
-      flash(req, "error", "Indique o nome da mesa.");
+      flash(req, "error", "Indique o nome da conta.");
       return res.redirect("/tables");
     }
 
+    const [[duplicate]] = await pool.execute(
+      "SELECT id FROM bar_tables WHERE name = ? AND id != ? AND deleted_at IS NULL LIMIT 1",
+      [name, tableId],
+    );
+    if (duplicate) {
+      flash(req, "error", "Já existe uma conta com este nome.");
+      return res.redirect("/tables");
+    }
+
+    await pool.execute(
+      "UPDATE bar_tables SET name = ?, location = COALESCE(?, location), capacity = COALESCE(?, capacity) WHERE id = ? AND deleted_at IS NULL",
+      [name, location, capacity, tableId],
+    );
+    flash(req, "success", "Conta atualizada.");
+    return res.redirect("/tables");
+  }),
+);
+
+app.post(
+  "/tables/:id/delete",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    const tableId = parseInteger(req.params.id);
     const [[openOrder]] = await pool.execute("SELECT id FROM table_orders WHERE table_id = ? AND status = 'open' LIMIT 1", [
       tableId,
     ]);
 
-    if (openOrder && !active) {
-      flash(req, "error", "Não pode inativar uma mesa com conta aberta.");
+    if (openOrder) {
+      flash(req, "error", "Feche ou cancele a conta antes de a apagar.");
       return res.redirect("/tables");
     }
 
-    await pool.execute("UPDATE bar_tables SET name = ?, location = ?, capacity = ?, active = ? WHERE id = ?", [
-      name,
-      location,
-      capacity,
-      active,
-      tableId,
-    ]);
-    flash(req, "success", "Mesa atualizada.");
+    const [[usage]] = await pool.execute(
+      `SELECT
+         (SELECT COUNT(*) FROM table_orders WHERE table_id = ?) AS orders_count,
+         (SELECT COUNT(*) FROM sales WHERE table_id = ?) AS sales_count`,
+      [tableId, tableId],
+    );
+
+    if (Number(usage.orders_count) === 0 && Number(usage.sales_count) === 0) {
+      await pool.execute("DELETE FROM bar_tables WHERE id = ?", [tableId]);
+    } else {
+      // Keep the row so past sales and receipts still show the account name.
+      await pool.execute("UPDATE bar_tables SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL", [tableId]);
+    }
+
+    flash(req, "success", "Conta apagada.");
     return res.redirect("/tables");
   }),
 );
@@ -1830,10 +1999,10 @@ app.post(
   requireAuth,
   asyncRoute(async (req, res) => {
     const tableId = parseInteger(req.params.id);
-    const [[table]] = await pool.execute("SELECT id FROM bar_tables WHERE id = ? AND active = 1", [tableId]);
+    const [[table]] = await pool.execute("SELECT id FROM bar_tables WHERE id = ? AND deleted_at IS NULL", [tableId]);
 
     if (!table) {
-      flash(req, "error", "Mesa não encontrada ou inativa.");
+      flash(req, "error", "Conta não encontrada.");
       return res.redirect("/tables");
     }
 
@@ -1857,11 +2026,11 @@ app.get(
   requireAuth,
   asyncRoute(async (req, res) => {
     const tableId = parseInteger(req.params.id);
-    const [tables] = await pool.execute("SELECT * FROM bar_tables WHERE id = ? AND active = 1", [tableId]);
+    const [tables] = await pool.execute("SELECT * FROM bar_tables WHERE id = ? AND deleted_at IS NULL", [tableId]);
     const table = tables[0];
 
     if (!table) {
-      flash(req, "error", "Mesa não encontrada ou inativa.");
+      flash(req, "error", "Conta não encontrada.");
       return res.redirect("/tables");
     }
 
@@ -1876,7 +2045,7 @@ app.get(
     const order = orders[0];
 
     if (!order) {
-      flash(req, "error", "Abra a mesa antes de adicionar produtos.");
+      flash(req, "error", "Abra a conta antes de adicionar produtos.");
       return res.redirect("/tables");
     }
 
@@ -2004,7 +2173,7 @@ app.post(
       );
 
       if (!item) {
-        throw new Error(req.t("Produto não encontrado na mesa."));
+        throw new Error(req.t("Produto não encontrado na conta."));
       }
 
       if (quantity <= 0) {
@@ -2052,7 +2221,7 @@ app.post(
 
       await connection.execute("UPDATE table_orders SET status = 'cancelled', closed_at = NOW() WHERE id = ?", [orderId]);
       await connection.commit();
-      flash(req, "success", "Mesa cancelada.");
+      flash(req, "success", "Conta cancelada.");
       return res.redirect("/tables");
     } catch (error) {
       await connection.rollback();
@@ -2106,7 +2275,7 @@ app.post(
       );
 
       if (items.length === 0) {
-        throw new Error(req.t("A mesa não tem produtos para fechar."));
+        throw new Error(req.t("A conta não tem produtos para fechar."));
       }
 
       let total = 0;
@@ -2164,7 +2333,7 @@ app.post(
             -item.quantity,
             quantityBefore,
             quantityAfter,
-            `Mesa ${order.table_name} - venda ${receiptNumber}`,
+            `Conta ${order.table_name} - venda ${receiptNumber}`,
           ],
         );
       }
@@ -2956,7 +3125,7 @@ app.get(
     const onlyActiveFilter = req.session.user.role === "admin" ? "" : "WHERE m.active = 1";
     const [members] = await pool.execute(
       `SELECT m.*,
-         (SELECT mi.file_name FROM member_images mi WHERE mi.member_id = m.id ORDER BY mi.id ASC LIMIT 1) AS photo_file,
+         COALESCE(m.photo_file, (SELECT mi.file_name FROM member_images mi WHERE mi.member_id = m.id ORDER BY mi.id ASC LIMIT 1)) AS thumb_file,
          (SELECT COUNT(*) FROM member_images mi WHERE mi.member_id = m.id) AS image_count
        FROM members m ${onlyActiveFilter}
        ORDER BY m.name ASC`,
@@ -2993,6 +3162,7 @@ app.post(
     const email = String(req.body.email || "").trim() || null;
     const sendWelcome = Boolean(req.body.send_welcome);
     const birthDate = parseBirthDate(req.body.birth_date);
+    const facebookConsent = req.body.facebook_consent ? 1 : 0;
 
     if (!memberNumber || !name) {
       discardUploadedFiles(req);
@@ -3022,11 +3192,12 @@ app.post(
 
     let memberId;
     try {
-      const [result] = await pool.execute("INSERT INTO members (member_number, name, email, birth_date, active) VALUES (?, ?, ?, ?, 1)", [
+      const [result] = await pool.execute("INSERT INTO members (member_number, name, email, birth_date, facebook_consent, active) VALUES (?, ?, ?, ?, ?, 1)", [
         memberNumber,
         name,
         email,
         birthDate.value,
+        facebookConsent,
       ]);
       memberId = result.insertId;
     } catch (error) {
@@ -3038,7 +3209,8 @@ app.post(
       throw error;
     }
 
-    await saveMemberImages(memberId, req.files);
+    await saveMemberPhoto(memberId, req);
+    await saveMemberImages(memberId, uploadedFiles(req, "images"));
 
     let welcomeResult = null;
     if (email && sendWelcome) {
@@ -3089,6 +3261,7 @@ app.post(
     const email = String(req.body.email || "").trim() || null;
     const active = req.body.active ? 1 : 0;
     const birthDate = parseBirthDate(req.body.birth_date);
+    const facebookConsent = req.body.facebook_consent ? 1 : 0;
 
     if (!memberNumber || !name) {
       discardUploadedFiles(req);
@@ -3116,11 +3289,12 @@ app.post(
       return res.redirect(`/members/${memberId}/edit`);
     }
 
-    const [result] = await pool.execute("UPDATE members SET member_number = ?, name = ?, email = ?, birth_date = ?, active = ? WHERE id = ?", [
+    const [result] = await pool.execute("UPDATE members SET member_number = ?, name = ?, email = ?, birth_date = ?, facebook_consent = ?, active = ? WHERE id = ?", [
       memberNumber,
       name,
       email,
       birthDate.value,
+      facebookConsent,
       active,
       memberId,
     ]);
@@ -3131,7 +3305,8 @@ app.post(
     }
 
     await removeMemberImages(memberId, normalizeIdList(req.body.remove_images));
-    await saveMemberImages(memberId, req.files);
+    await saveMemberPhoto(memberId, req, { remove: Boolean(req.body.remove_photo) });
+    await saveMemberImages(memberId, uploadedFiles(req, "images"));
 
     flash(req, "success", "Sócio atualizado com sucesso.");
     return res.redirect("/members");
@@ -4390,4 +4565,5 @@ app.use((error, req, res, next) => {
 
 app.listen(port, () => {
   console.log(`Bar POS disponível em http://localhost:${port}`);
+  facebookService.startScheduler();
 });
